@@ -1,15 +1,20 @@
 package api
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5"
+	"github.com/nk10nikhil/BranchMind/services/control/internal/github"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPRDelivery(t *testing.T) {
@@ -71,6 +76,45 @@ func TestPRDelivery(t *testing.T) {
 	var receipts, queued int
 	if err = admin.QueryRow(ctx, "SELECT (SELECT count(*) FROM webhook_receipts),(SELECT count(*) FROM github_outbox WHERE state='pending' AND head_sha=$1)", revisions.Head).Scan(&receipts, &queued); err != nil || receipts != 1 || queued != 1 {
 		t.Fatalf("receipt=%d outbox=%d err=%v", receipts, queued, err)
+	}
+	batch := github.Batch{Pool: pool(t, "bm_scheduler")}
+	first, err := batch.Claim(ctx)
+	if err != nil || first.Attempt != 1 || first.Head != revisions.Head {
+		t.Fatalf("wrong claim %v", err)
+	}
+	if _, err = batch.Claim(ctx); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("double claim")
+	}
+	if _, err = admin.Exec(ctx, "UPDATE github_outbox SET lease_until=now()-interval '1 second'"); err != nil {
+		t.Fatal(err)
+	}
+	second, err := batch.Claim(ctx)
+	if err != nil || second.Claim == first.Claim {
+		t.Fatalf("no recovery %v", err)
+	}
+	if err = batch.Finish(ctx, first, nil); !errors.Is(err, github.ErrLost) {
+		t.Fatal("stale completion accepted")
+	}
+	if err = batch.Finish(ctx, second, &github.Retry{After: 40 * time.Second}); err != nil {
+		t.Fatal(err)
+	}
+	var delayed bool
+	if err = admin.QueryRow(ctx, "SELECT available_at>=now()+interval '35 seconds' FROM github_outbox").Scan(&delayed); err != nil || !delayed {
+		t.Fatal("lost retry-after")
+	}
+	if _, err = admin.Exec(ctx, "UPDATE github_outbox SET available_at=clock_timestamp()"); err != nil {
+		t.Fatal(err)
+	}
+	if err = batch.RunOne(ctx, func(_ context.Context, w github.Work) error {
+		if w.Attempt != 3 || w.ID != id || w.Project != project || w.Org != org {
+			t.Fatal("incorrect retry identity")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = batch.Claim(ctx); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("duplicate publication")
 	}
 	if _, err = admin.Exec(ctx, "UPDATE repository_bindings SET enabled=false"); err != nil {
 		t.Fatal(err)

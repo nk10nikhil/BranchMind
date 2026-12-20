@@ -1,0 +1,153 @@
+package github
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/golang-jwt/jwt/v5"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+type fakeProvider struct {
+	t                                *testing.T
+	key                              *rsa.PrivateKey
+	d                                Delivery
+	tokens, posts, compares, patches int
+	state, conclusion                string
+	throttle, changed, ambiguous     bool
+}
+
+func (f *fakeProvider) RoundTrip(r *http.Request) (*http.Response, error) {
+	t := f.t
+	if r.URL.Host != "api.github.com" || r.URL.Scheme != "https" || r.Header.Get("X-GitHub-Api-Version") != "2026-03-10" {
+		t.Fatal("unexpected destination")
+	}
+	response := func(data any) (*http.Response, error) {
+		raw, _ := json.Marshal(data)
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(raw)))}, nil
+	}
+	defer r.Body.Close()
+	if r.URL.Path == "/app/installations/18/access_tokens" {
+		f.tokens++
+		tok, err := jwt.Parse(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), func(*jwt.Token) (any, error) { return &f.key.PublicKey, nil }, jwt.WithValidMethods([]string{"RS256"}), jwt.WithIssuer("client"))
+		if err != nil || !tok.Valid {
+			t.Fatal("JWT verification failed")
+		}
+		var req struct {
+			IDs         []int64 `json:"repository_ids"`
+			Permissions map[string]string
+		}
+		if json.NewDecoder(r.Body).Decode(&req) != nil || len(req.IDs) != 1 || req.IDs[0] != 23 || req.Permissions["checks"] != "write" || req.Permissions["pull_requests"] != "read" || len(req.Permissions) != 3 {
+			t.Fatal("invalid installation scope")
+		}
+		return response(map[string]any{"token": "synthetic", "expires_at": time.Now().Add(time.Hour)})
+	}
+	if r.Header.Get("Authorization") != "Bearer synthetic" {
+		t.Fatal("wrong auth")
+	}
+	if f.throttle {
+		return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": []string{"83"}}, Body: io.NopCloser(strings.NewReader(""))}, nil
+	}
+	switch r.Method + " " + r.URL.Path {
+	case "GET /repositories/23":
+		return response(map[string]any{"id": 23, "full_name": "test/renamed"})
+	case "GET /repos/test/renamed/pulls/4":
+		head := f.d.Head
+		if f.changed && f.compares > 0 {
+			head = strings.Repeat("c", 40)
+		}
+		ref := func(s string) any { return map[string]any{"repo": map[string]int{"id": 23}, "sha": s} }
+		return response(map[string]any{"number": 4, "state": "open", "base": ref(f.d.Base), "head": ref(head)})
+	case "GET /repos/test/renamed/commits/" + f.d.Head + "/check-runs":
+		if r.URL.Query().Get("app_id") != "71" {
+			t.Fatal("missing app ID")
+		}
+		var checks []any
+		if f.state != "" {
+			checks = append(checks, map[string]any{"id": 45, "external_id": f.d.ID, "head_sha": f.d.Head, "status": f.state})
+		}
+		return response(map[string]any{"total_count": len(checks), "check_runs": checks})
+	case "POST /repos/test/renamed/check-runs":
+		var data map[string]string
+		if json.NewDecoder(r.Body).Decode(&data) != nil || data["head_sha"] != f.d.Head || data["external_id"] != f.d.ID || len(data) != 4 {
+			t.Fatal("invalid Check payload")
+		}
+		f.posts++
+		f.state = "in_progress"
+		if f.ambiguous {
+			return nil, fmt.Errorf("synthetic response loss")
+		}
+		return response(map[string]any{"id": 45, "head_sha": f.d.Head})
+	case "PATCH /repos/test/renamed/check-runs/45":
+		var data map[string]string
+		if json.NewDecoder(r.Body).Decode(&data) != nil || len(data) != 2 {
+			t.Fatal("unexpected disclosure")
+		}
+		f.patches++
+		f.state = data["status"]
+		f.conclusion = data["conclusion"]
+		return response(map[string]any{"id": 45, "head_sha": f.d.Head, "conclusion": f.conclusion})
+	}
+	t.Fatal("unplanned request")
+	return nil, ErrDenied
+}
+func (f *fakeProvider) Resolve(_ context.Context, d Delivery) (Preview, Preview, error) {
+	return Preview{18, 23, d.Base, true}, Preview{18, 23, d.Head, true}, nil
+}
+func TestMockCheckLifecycle(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Delivery{ID: "delivery", Installation: 18, Repository: 23, Number: 4, Action: "synchronize", Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40)}
+	for _, scenario := range []string{"complete", "response loss", "force push", "rate limit", "revoked"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := &fakeProvider{t: t, key: key, d: d, ambiguous: scenario == "response loss", changed: scenario == "force push", throttle: scenario == "rate limit"}
+			c, err := NewClient(f, key, "client", 18, 23, 71)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dispatch := func() error {
+				return c.Dispatch(t.Context(), d, f, func(context.Context, Delivery) (string, error) { f.compares++; return "blocking", nil })
+			}
+			switch scenario {
+			case "rate limit":
+				var retry *Retry
+				if !errors.As(dispatch(), &retry) || retry.After != 83*time.Second || f.compares != 0 {
+					t.Fatal("throttling lost")
+				}
+				return
+			case "force push":
+				if !errors.Is(dispatch(), ErrDenied) || f.patches != 0 {
+					t.Fatal("wrong head")
+				}
+				return
+			case "revoked":
+				c.Revoke()
+				if !errors.Is(dispatch(), ErrDenied) || f.tokens != 0 {
+					t.Fatal("revocation failed")
+				}
+				return
+			case "response loss":
+				if !errors.Is(dispatch(), ErrProvider) {
+					t.Fatal("write failure expected")
+				}
+			}
+			for range 2 {
+				if err = dispatch(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if f.tokens != 1 || f.compares != 1 || f.posts != 1 || f.patches != 1 || f.conclusion != "failure" || f.state != "completed" {
+				t.Fatal("duplicate or invalid publication")
+			}
+		})
+	}
+}

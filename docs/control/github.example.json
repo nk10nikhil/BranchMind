@@ -1,0 +1,15 @@
+{
+  "name": "BranchMind Sandbox",
+  "url": "https://branchmind.example.invalid",
+  "hook_attributes": {
+    "url": "https://branchmind.example.invalid/v1/integrations/github/webhook",
+    "active": false
+  },
+  "public": false,
+  "default_permissions": {
+    "checks": "write",
+    "pull_requests": "read",
+    "metadata": "read"
+  },
+  "default_events": ["pull_request"]
+}
