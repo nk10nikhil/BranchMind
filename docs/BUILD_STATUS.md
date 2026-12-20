@@ -8,9 +8,9 @@ See [proof obligations](../BranchMind-Codex-Master-Prompt.md#14--execution-miles
 | M01 | VERIFIED | Eight comparisons in local and GitHub CI, semantic IDs and HTTP status |
 | M02 | PARTIAL | Paired priority search and bounded graph tests. Further timing profiles remain |
 | M03 | PARTIAL | Selection rule, three replays, bounded reduction and isolated pass/fail/pass. Additional invariants pending |
-| M04 | NOT RUN | Replay UI, keyboard and responsive checks |
-| M05 | NOT RUN | Identity, projects, policies, RLS and migrations |
-| M06 | NOT RUN | Fenced jobs, usage, broker and evidence recovery |
+| M04 | PARTIAL | Offline comparison, timeline, export, eight viewport checks. Manual assistive tech review pending |
+| M05 | PARTIAL | Identity, projects, policies, RLS and migrations |
+| M06 | PARTIAL | Fenced jobs, usage, broker and evidence recovery |
 | M07 | NOT RUN | Isolated execution, egress and cleanup proof |
 | M08 | NOT RUN | Two-tenant dashboard, review and accessibility |
 | M09 | NOT RUN | Authenticate deliveries and verify sandbox Check |

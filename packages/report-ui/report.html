@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'sha256-CSS_HASH'; script-src 'sha256-JS_HASH'; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
+    <title>BranchMind · Comparison</title>
+    <style>
+      /* STYLE_TOKEN */
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg
+          width="29"
+          height="29"
+          viewBox="0 0 32 32"
+          fill="none"
+          aria-hidden="true"
+        >
+          <rect width="32" height="32" rx="8" fill="#5941D9" />
+          <path
+            d="M9 8v16m0-6c0-5 14-1 14-10"
+            stroke="white"
+            stroke-width="2.2"
+            stroke-linecap="round"
+          />
+          <circle cx="23" cy="9" r="3" fill="white" />
+          <circle cx="9" cy="8" r="3" fill="white" />
+          <circle cx="9" cy="24" r="3" fill="white" /></svg
+        >BranchMind
+      </div>
+      <span class="crumb" id="project"></span>
+      <div class="grow"></div>
+      <button type="button" id="commands">Commands <kbd>⌘ K</kbd></button>
+      <label class="sr" for="theme">Color theme</label
+      ><select id="theme">
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </header>
+    <main>
+      <div class="meta">
+        <span class="tag" id="classification"></span
+        ><span id="confidence"></span><span>Local fixture</span>
+      </div>
+      <div class="heading">
+        <div>
+          <h1 id="outcome">Comparison</h1>
+          <p id="summary"></p>
+        </div>
+        <div class="buttons">
+          <button type="button" id="copy">Copy replay</button
+          ><a
+            href="data:application/zip;base64,"
+            class="primary"
+            download="branchmind-test.zip"
+            id="export"
+            >↓ Export test</a
+          >
+        </div>
+      </div>
+      <section id="replay" aria-label="Synchronized replay">
+        <div class="toolbar">
+          <h2>Comparison</h2>
+          <span class="faint">Semantic replay</span>
+          <div class="grow"></div>
+          <select aria-label="Sequence" id="sequence">
+            <option value="minimal">Minimized</option>
+            <option value="original">Original</option>
+          </select>
+          <button type="button" id="details">Run details</button>
+        </div>
+        <div class="panes">
+          <aside>
+            <h3>Event timeline</h3>
+            <nav id="timeline" aria-label="Steps"></nav>
+          </aside>
+          <div class="player">
+            <div class="mobile">
+              <button type="button" id="showBase">Base</button
+              ><button type="button" id="showCandidate">Candidate</button>
+            </div>
+            <div class="split">
+              <section id="base"></section>
+              <section id="candidate"></section>
+            </div>
+            <div class="playback">
+              <button type="button" id="prev" aria-label="Previous step">
+                ‹
+              </button>
+              <button type="button" id="play">Play</button
+              ><button type="button" id="next" aria-label="Next step">›</button>
+              <select id="speed" aria-label="Replay speed">
+                <option value="1">1×</option>
+                <option value="0.5">0.5×</option>
+                <option value="2">2×</option>
+              </select>
+              <span id="step" aria-live="polite"></span>
+              <div class="grow"></div>
+              <button type="button" id="jump">First divergence</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div class="lower">
+        <section class="insight">
+          <h2>Selection assertion</h2>
+          <div id="assertion"></div>
+        </section>
+        <section class="insight">
+          <h2>Event order</h2>
+          <div id="events"></div>
+        </section>
+      </div>
+      <div id="graphPanel" class="insight">
+        <div class="row">
+          <h2>Execution graph</h2>
+          <span id="graphStats"></span>
+        </div>
+        <div id="graph"></div>
+        <output id="node"></output>
+        <details>
+          <summary>Explore as a table</summary>
+          <label for="filter">Filter by action</label>
+          <input id="filter" type="search" />
+          <table>
+            <thead>
+              <tr>
+                <th>State</th>
+                <th>Parent</th>
+                <th>Action</th>
+                <th>Difference</th>
+              </tr>
+            </thead>
+            <tbody id="edges"></tbody>
+          </table>
+        </details>
+      </div>
+      <div id="limitations"></div>
+    </main>
+    <dialog id="drawer">
+      <form method="dialog">
+        <button type="submit" aria-label="Close">Close</button>
+      </form>
+      <h2>Run details</h2>
+      <dl id="metadata"></dl>
+    </dialog>
+    <dialog id="palette">
+      <form method="dialog">
+        <button type="submit" aria-label="Close commands">Close</button>
+      </form>
+      <h2>Commands</h2>
+      <div id="options"></div>
+    </dialog>
+    <div id="notice" class="sr" role="status"></div>
+    <template id="evidence">DATA_TOKEN</template>
+    <script type="module">
+      CODE_TOKEN;
+    </script>
+  </body>
+</html>

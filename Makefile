@@ -28,4 +28,17 @@ verify: test test-discovery
 test-e2e:
 	node tests/e2e/export.ts
 	node tests/e2e/proof.ts
+	node tests/e2e/report.ts
+	node --test tests/e2e/cli.ts
 verify: test-e2e
+.PHONY: demo doctor dev benchmark test-security
+demo:
+	@node apps/cli/main.ts demo
+doctor:
+	@node apps/cli/main.ts doctor
+dev:
+	node apps/cli/main.ts fixtures
+benchmark:
+	node apps/cli/main.ts benchmark
+test-security:
+	node --test tests/integration/isolation.ts workers/browser/isolation.test.ts

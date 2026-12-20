@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")" && pwd)"
+export PATH="$root/.tools/node/bin:$root/node_modules/.bin:$PATH"
+exec node "$root/apps/cli/main.ts" "$@"

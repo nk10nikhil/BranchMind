@@ -13,3 +13,5 @@ coverage/
 *.tfplan
 *.pem
 *.key
+branchmind.json
+branchmind-test-*/

@@ -1,3 +1,47 @@
 # BranchMind
-Explore how response timing changes user outcomes between two builds. Local development in progress.
-See the [tracker](docs/BUILD_STATUS.md), [architecture](docs/ARCHITECTURE.md) and [specification](BranchMind-Codex-Master-Prompt.md).
+
+**Find the interaction and timing that changed a submitted value.** BranchMind controls browser response order, compares observable application states, confirms a difference three times and exports a Playwright test.
+
+![Synthetic address comparison at the first divergence](docs/verification/1280-light.png)
+
+## Local quickstart
+
+Use Node 26.15.1 with npm 11.21.3, GNU Make and a non-root account with a working Chromium sandbox. Tested on Ubuntu x64. No API keys or paid services required.
+
+```sh
+make bootstrap
+make doctor
+make demo
+```
+
+The demo uses two ephemeral loopback servers. Open the printed HTML path directly or use the run ID with `./branchmind report RUN` and visit the loopback URL it prints. The report is self-contained. Keep the JSON and exported bundle private. Evidence lives under `.branchmind/RUN/`.
+
+### 90-second walkthrough
+
+1. Run the demo. The explorer discovers two overlapping searches. It releases the newer response first and waits for each application commit.
+2. At step four compare Delhi on the left with Dehradun on the right. Press Right twice to select and submit. Both requests returned 200. The IDs differ.
+3. Click **First divergence** to go back. Inspect the event order, switch between original and minimized traces, then export the ZIP. Use Ctrl+K or Command+K to find commands.
+4. Run `make test-e2e` to verify the test in a temporary directory. Only a selection assertion failure on broken and passing tests on base and fixed satisfy the check. A raw run of the exported suite intentionally exits nonzero.
+
+### CLI
+
+```sh
+./branchmind init
+make dev
+# In another terminal
+./branchmind explore --config branchmind.json --seed 42
+./branchmind replay RUN --finding 1
+./branchmind export RUN --finding 1 --format playwright
+./branchmind controls
+make benchmark
+```
+
+Replace RUN with the printed UUID. The current local policy accepts only the bundled synthetic builds, served on separate loopback ports. See [JSON Schema](config.schema.json) and [example](branchmind.example.json). No arbitrary URLs, production data or repository scripts. Missing browsers require `make bootstrap`. For sandbox errors check OS support for Chromium namespaces. Never add a sandbox bypass. Export to a fresh directory. On port conflicts stop the other fixture process or use `make demo`.
+
+Exit codes for comparisons are 0 for complete passing scope, 1 for a confirmed violation, 2 for input errors, 3 for execution errors, 4 for incomplete evidence and 5 for cancellation. The demo and test harness return 0 when the expected regression is verified. JSON goes to stdout and diagnostics go to stderr.
+
+## Engineering
+
+[Architecture](docs/ARCHITECTURE.md) · [Verification](docs/TEST_REPORT.md) · [Measurements](docs/PERFORMANCE.md) · [Tracker](docs/BUILD_STATUS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+
+Run `make verify` for the local engine suite. Proof includes [mobile](docs/verification/360-dark.png), [tablet](docs/verification/768-light.png) and [wide desktop](docs/verification/1600-dark.png) views. The engine has been measured on one synthetic fixture family. Hosted execution is disabled. No production release or open-source license has been issued.
