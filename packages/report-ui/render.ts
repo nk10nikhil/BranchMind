@@ -9,13 +9,20 @@ import type { Report } from "../replay/analyze.ts";
 async function resource(name: string) {
   return readFile(new URL(name, import.meta.url), "utf8");
 }
-export async function render(report: Report, id: string) {
+export async function template() {
   const [markup, css, source] = await Promise.all(
     ["./report.html", "./style.css", "./client.ts"].map(resource),
   );
   if (!markup || !css || !source) throw Error("Report resources missing");
   const js = stripTypeScriptTypes(source);
   const hash = (v: string) => createHash("sha256").update(v).digest("base64");
+  return markup
+    .replace("CSS_HASH", hash(css))
+    .replace("JS_HASH", hash(js))
+    .replace(/\s*\/\* STYLE_TOKEN \*\/\s*/, () => css)
+    .replace(/\s*CODE_TOKEN;?\s*/, () => js);
+}
+export async function render(report: Report, id: string) {
   let archive = "";
   const f = report.finding;
   if (f?.classification === "confirmed" && f.diff.expected) {
@@ -35,12 +42,7 @@ export async function render(report: Report, id: string) {
   const encoded = Buffer.from(JSON.stringify({ report, id, archive })).toString(
     "base64",
   );
-  return markup
-    .replace("CSS_HASH", hash(css))
-    .replace("JS_HASH", hash(js))
-    .replace("DATA_TOKEN", encoded)
-    .replace(/\s*\/\* STYLE_TOKEN \*\/\s*/, () => css)
-    .replace(/\s*CODE_TOKEN;?\s*/, () => js);
+  return (await template()).replace("DATA_TOKEN", encoded);
 }
 export function junit(report: Report) {
   const verdict = report.classification;

@@ -3,3 +3,6 @@ BranchMind-Codex-Master-Prompt.md
 .branchmind
 node_modules
 package-lock.json
+apps/web/.next
+apps/web/next-env.d.ts
+apps/web/app/generated.d.ts

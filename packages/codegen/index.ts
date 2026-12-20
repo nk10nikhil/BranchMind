@@ -90,9 +90,11 @@ export async function bundleFiles(
     seed,
   });
   if (!manifest.success) throw Error("Invalid synthetic reproduction");
+  return { ...(await templateFiles()), "manifest.json": json(manifest.data) };
+}
+export async function templateFiles() {
   const files: Record<string, string> = {
     ...(await dependencyFiles()),
-    "manifest.json": json(manifest.data),
     "tsconfig.json": json({
       compilerOptions: JSON.parse(await source("tsconfig.json"))
         .compilerOptions,

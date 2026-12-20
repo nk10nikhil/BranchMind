@@ -47,3 +47,11 @@ Exit codes for comparisons are 0 for complete passing scope, 1 for a confirmed v
 Run `make verify` for the local engine suite. Proof includes [mobile](docs/verification/360-dark.png), [tablet](docs/verification/768-light.png) and [wide desktop](docs/verification/1600-dark.png) views. The engine has been measured on one synthetic fixture family. Hosted execution is disabled. No production release or open-source license has been issued.
 
 See the [local control plane guide](docs/control/README.md) for the synthetic Go API, PostgreSQL roles, coordinator, events and job recovery tests. Run `make test-control` separately with Go 1.27.5 and PostgreSQL 18 on PATH.
+
+## Try the dashboard
+
+![Synthetic comparison history and phase events](docs/verification/workspace.png)
+
+Install both sets of locked dependencies with `make bootstrap web-install`. Run `make web-check web-build`, then keep `make control` and `make web` running in separate terminals. Open [the loopback workspace](http://127.0.0.1:3000). The synthetic account selector is for a trusted local machine only.
+
+Choose Alice to open Atlas, start a comparison, then download the replay. Sign out and try Bob to see an independent organization. Vera can read Atlas summaries but cannot execute runs or retrieve evidence. Run `make test-web` while both processes are running to exercise these paths. The database is disposable. Local report files persist after shutdown.

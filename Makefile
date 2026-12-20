@@ -8,9 +8,9 @@ bootstrap:
 smoke:
 	node scripts/smoke.ts
 fmt-check:
-	prettier --check '**/*.{ts,css,html}' tsconfig.json package.json
+	prettier --check '**/*.{ts,tsx,css,html}' tsconfig.json package.json
 lint:
-	biome lint $(wildcard scripts apps/cli packages fixtures tests workers)
+	biome lint $(wildcard scripts apps/cli packages fixtures tests workers apps/web/app/*.tsx apps/web/app/client.ts apps/web/app/report.ts apps/web/proxy.ts)
 typecheck:
 	tsc -p tsconfig.json
 verify: fmt-check lint typecheck smoke
@@ -59,3 +59,18 @@ profile:
 	scripts/profile.sh
 restore:
 	scripts/restore.sh
+.PHONY: web-install web-build web web-check
+export NEXT_TELEMETRY_DISABLED := 1
+web-install:
+	npm --prefix apps/web ci --ignore-scripts
+web-build:
+	node scripts/web-assets.ts
+	npm --prefix apps/web run build
+web:
+	npm --prefix apps/web start
+web-check:
+	cd apps/web && node_modules/.bin/openapi-typescript ../../services/control/api/openapi.json -o app/generated.d.ts --check
+	cd apps/web && node_modules/.bin/tsc --noEmit
+.PHONY: test-web
+test-web:
+	node tests/e2e/web.ts

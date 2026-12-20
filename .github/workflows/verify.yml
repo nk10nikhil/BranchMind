@@ -19,6 +19,7 @@ jobs:
           package-manager-cache: false
       - run: scripts/check-index.sh
       - run: make bootstrap verify
+      - run: make web-install web-check web-build
   control:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
