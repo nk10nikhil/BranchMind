@@ -45,7 +45,7 @@ func TestOpenAPIRoutes(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != 18 {
+	if len(seen) != 19 {
 		t.Fatalf("unexpected operation count: %d", len(seen))
 	}
 }

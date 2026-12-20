@@ -662,6 +662,64 @@
           }
         }
       }
+    },
+    "/v1/integrations/github/webhook": {
+      "post": {
+        "operationId": "receiveDelivery",
+        "description": "Disabled until configured. Signed same-repository PR events only. One MiB maximum.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-GitHub-Delivery",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-GitHub-Event",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Hub-Signature-256",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action",
+                  "number",
+                  "installation",
+                  "repository",
+                  "pull_request"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Receipt and work persisted"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {

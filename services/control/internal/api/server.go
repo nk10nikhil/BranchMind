@@ -29,13 +29,14 @@ import (
 )
 
 type API struct {
-	revisions Revisions
-	db        *pgxpool.Pool
-	origin    string
-	mux       *http.ServeMux
-	limitMu   sync.Mutex
-	reset     time.Time
-	requests  int
+	hookSecret []byte
+	revisions  Revisions
+	db         *pgxpool.Pool
+	origin     string
+	mux        *http.ServeMux
+	limitMu    sync.Mutex
+	reset      time.Time
+	requests   int
 }
 type problem struct {
 	status       int
@@ -131,6 +132,7 @@ func New(db *pgxpool.Pool, origin string, revisions Revisions) (*API, error) {
 		write(w, 200, map[string]bool{"ok": true})
 	})
 	a.mux.HandleFunc("POST /v1/local/session", a.login)
+	a.mux.HandleFunc("POST "+hookPath, a.hook)
 	a.mux.HandleFunc("DELETE /v1/local/session", a.logout)
 	a.handle("GET /v1/me", "", 200, me)
 	a.handle("GET /v1/revisions", "", 200, func(context.Context, scope, *http.Request) (any, error) { return revisions, nil })
@@ -184,13 +186,16 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	}
-	if r.Method != "GET" && r.Method != "HEAD" && (origin != a.origin || r.Header.Get("X-BranchMind") != "1") {
+	isHook := r.Method == "POST" && r.URL.Path == hookPath && r.URL.RawPath == ""
+	if !isHook && r.Method != "GET" && r.Method != "HEAD" && (origin != a.origin || r.Header.Get("X-BranchMind") != "1") {
 		fail(w, denied)
 		return
 	}
 	ctx, stop := context.WithTimeout(r.Context(), 5*time.Second)
 	defer stop()
-	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	if !isHook {
+		r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	}
 	a.mux.ServeHTTP(w, r.WithContext(ctx))
 }
 func authorized(role, permission string) bool {

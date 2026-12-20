@@ -13,7 +13,7 @@ See [proof obligations](../BranchMind-Codex-Master-Prompt.md#14--execution-miles
 | M06 | PARTIAL | Fenced jobs, usage, broker and evidence recovery |
 | M07 | PARTIAL | Local capability and destination tests only. Hosted VM boundary unverified |
 | M08 | PARTIAL | Two-organization synthetic comparison, report and role tests. Review, settings, OIDC and onboarding pending |
-| M09 | NOT RUN | Authenticate deliveries and verify sandbox Check |
+| M09 | PARTIAL | Signed synthetic intake, deduplication and Check mapping. Provider delivery and live sandbox blocked |
 | M10 | PARTIAL | 200k runs, 1M events, recovery drill and report accessibility verified locally. Historical corpus and soak pending |
 | M11 | PARTIAL | Terraform network and storage under mocked providers. Live staging blocked pending authority and full infrastructure |
 | M12 | BLOCKED | Verify canary and promotion after staging and authorization |
