@@ -17,4 +17,5 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
+      - run: scripts/check-index.sh
       - run: make bootstrap verify

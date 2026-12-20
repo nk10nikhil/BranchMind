@@ -10,7 +10,11 @@ smoke:
 fmt-check:
 	prettier --check '**/*.{ts,css,html}' tsconfig.json package.json
 lint:
-	biome lint scripts apps/cli packages fixtures tests
+	biome lint $(wildcard scripts apps/cli packages fixtures tests workers)
 typecheck:
 	tsc -p tsconfig.json
 verify: fmt-check lint typecheck smoke
+.PHONY: test-integration
+test-integration:
+	node apps/cli/main.ts controls
+verify: test-integration

@@ -1,11 +1,11 @@
 # Execution tracker
-2026-12-21 • Ubuntu 26.04 amd64 • local feature branch • no remote or cloud target configured.
+2026-12-21 • Ubuntu 26.04 amd64 • local feature branch • remote nk10nikhil/BranchMind, no cloud target.
 See [proof obligations](../BranchMind-Codex-Master-Prompt.md#14--execution-milestones) for acceptance and [test log](TEST_REPORT.md) for commands and revisions.
 
 | ID | Status | Tasks and next proof |
 |---|---|---|
 | M00 | PARTIAL | Inventory, pin dependencies, bootstrap, sandbox smoke, remote CI |
-| M01 | NOT RUN | Reproduce stale selection and verify control matrix |
+| M01 | PARTIAL | Reproduce stale selection and verify control matrix |
 | M02 | NOT RUN | Traverse paired graph and verify budgets |
 | M03 | NOT RUN | Confirm, minimize and prove exported test |
 | M04 | NOT RUN | Replay UI, keyboard and responsive checks |
