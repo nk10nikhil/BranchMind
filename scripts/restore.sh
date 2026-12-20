@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Always create our own disposable cluster. No database or path arguments.
+set -euo pipefail
+exec "$(dirname "$0")/control-cluster.sh" bash -euo pipefail <<'DRILL'
+for tool in pg_dump pg_restore createdb sha256sum; do
+  command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 2; }
+done
+[[ "$PGHOST" == /tmp/branchmind-db.* && "$PGDATABASE" == branchmind_local ]]
+export PGUSER=bm_migrate LC_ALL=C
+sql=(psql -XqAt -v ON_ERROR_STOP=1)
+target=branchmind_recovery
+snapshot="$(mktemp -d "$PGHOST/snapshot.XXXXXXXX")"
+printf '%s\n' '{"version":1,"source":"synthetic","verdict":"pass"}' > "$snapshot/evidence.json"
+checksum="$(sha256sum "$snapshot/evidence.json" | cut -d' ' -f1)"
+size="$(wc -c < "$snapshot/evidence.json")"
+"${sql[@]}" -v checksum="$checksum" -v size="$size" -f db/benchmarks/restore_seed.sql
+"${sql[@]}" -f db/benchmarks/table_hashes.sql > "$snapshot/before"
+
+# Bash 5 provides microsecond wall timestamps. Time the dump and restoration
+# separately, including integrity verification in the latter.
+started="${EPOCHREALTIME/./}"
+pg_dump --format=custom --no-owner --file="$snapshot/db.dump" "$PGDATABASE"
+(cd "$snapshot" && sha256sum db.dump evidence.json > checksums)
+saved="${EPOCHREALTIME/./}"
+(cd "$snapshot" && sha256sum --check --status checksums)
+createdb --template=template0 "$target"
+"${sql[@]}" -c "REVOKE CONNECT ON DATABASE branchmind_recovery FROM PUBLIC"
+pg_restore --single-transaction --exit-on-error --no-owner --dbname="$target" "$snapshot/db.dump"
+"${sql[@]}" -c "ALTER DATABASE branchmind_recovery SET default_transaction_read_only = on"
+restored="${EPOCHREALTIME/./}"
+"${sql[@]}" -d "$target" -f db/benchmarks/restore_check.sql
+"${sql[@]}" -d "$target" -f db/benchmarks/table_hashes.sql > "$snapshot/after"
+cmp "$snapshot/before" "$snapshot/after"
+# Compare both restored report references with the synthetic artifact content.
+cp "$snapshot/evidence.json" "$snapshot/restored-evidence.json"
+digest="$(sha256sum "$snapshot/restored-evidence.json" | cut -d' ' -f1)"
+length="$(wc -c < "$snapshot/restored-evidence.json")"
+matches="$("${sql[@]}" -d "$target" -c "SELECT count(*) FROM reports WHERE encode(sha256,'hex')='$digest' AND bytes=$length")"
+[[ "$matches" == 2 ]] || { echo "Report checksum mismatch" >&2; exit 1; }
+verified="${EPOCHREALTIME/./}"
+printf 'dump_ms=%d restore_ms=%d restore_and_verify_ms=%d archive_bytes=%d tables_matched=%d reports_matched=%d\n' \
+  "$(((saved-started)/1000))" "$(((restored-saved)/1000))" "$(((verified-saved)/1000))" \
+  "$(wc -c < "$snapshot/db.dump")" "$(wc -l < "$snapshot/after")" "$matches"
+DRILL

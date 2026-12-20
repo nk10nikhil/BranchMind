@@ -1,0 +1,29 @@
+SET statement_timeout = '5s';
+SET lock_timeout = '2s';
+SELECT p.org_id AS org, p.id AS project, u.id AS actor, r.id AS run, r.created_at AS stamp
+FROM projects p JOIN organizations o ON p.org_id=o.id
+JOIN runs r ON (r.org_id,r.project_id)=(p.org_id,p.id)
+CROSS JOIN users u
+WHERE o.name='Atlas' AND u.name='alice' AND p.slug='address-demo' AND r.seed=10000 \gset
+BEGIN READ ONLY;
+SET LOCAL ROLE bm_api;
+SET LOCAL bm.actor = :'actor';
+SET LOCAL bm.org = :'org';
+\echo History after a deep cursor
+EXPLAIN (ANALYZE,BUFFERS,COSTS,FORMAT TEXT)
+SELECT r.id,r.project_id,r.status,r.verdict,r.base_sha,r.head_sha,r.seed,r.budget,r.created_at,coalesce(p.report_id,'')
+FROM runs r LEFT JOIN reports p ON p.org_id=r.org_id AND p.run_id=r.id AND p.expires_at>now()
+WHERE r.org_id=:'org' AND r.project_id=:'project' AND (r.created_at,r.id)<(:'stamp',:'run')
+ORDER BY r.created_at DESC,r.id DESC LIMIT 26;
+\echo Events after sequence two
+EXPLAIN (ANALYZE,BUFFERS,COSTS,FORMAT TEXT)
+SELECT seq,status,created_at FROM run_events WHERE org_id=:'org' AND run_id=:'run' AND seq>2 ORDER BY seq LIMIT 100;
+ROLLBACK;
+BEGIN;
+SET LOCAL ROLE bm_scheduler;
+\echo Recovery sweep with no active leases
+EXPLAIN (ANALYZE,BUFFERS,COSTS,FORMAT TEXT)
+SELECT org_id,run_id,coalesce(attempt::text,''),fence,deadline<=clock_timestamp()
+FROM jobs WHERE NOT done AND (deadline<=clock_timestamp() OR lease_until<=clock_timestamp())
+ORDER BY deadline,run_id LIMIT 1 FOR UPDATE SKIP LOCKED;
+ROLLBACK;

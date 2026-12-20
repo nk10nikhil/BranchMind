@@ -14,6 +14,6 @@ See [proof obligations](../BranchMind-Codex-Master-Prompt.md#14--execution-miles
 | M07 | PARTIAL | Local capability and destination tests only. Hosted VM boundary unverified |
 | M08 | NOT RUN | Two-tenant dashboard, review and accessibility |
 | M09 | NOT RUN | Authenticate deliveries and verify sandbox Check |
-| M10 | NOT RUN | Corpus, load, query plans, security and recovery |
+| M10 | PARTIAL | 200k runs, 1M events, recovery drill and report accessibility verified locally. Historical corpus and soak pending |
 | M11 | PARTIAL | Terraform network and storage under mocked providers. Live staging blocked pending authority and full infrastructure |
 | M12 | BLOCKED | Verify canary and promotion after staging and authorization |

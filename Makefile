@@ -54,3 +54,8 @@ control-smoke:
 test-control:
 	test -z "$$(gofmt -l services/control)"
 	scripts/control-test.sh
+.PHONY: profile restore
+profile:
+	scripts/profile.sh
+restore:
+	scripts/restore.sh

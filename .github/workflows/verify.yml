@@ -20,7 +20,7 @@ jobs:
       - run: scripts/check-index.sh
       - run: make bootstrap verify
   control:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -32,6 +32,8 @@ jobs:
           cache: false
       - name: Verify migrations, race safety and isolation
         run: |
-          test -x /usr/lib/postgresql/18/bin/initdb
-          export PATH="/usr/lib/postgresql/18/bin:$PATH"
+          sudo apt-get update -qq
+          mkdir -p .tools/pg
+          (cd .tools && apt-get download postgresql-18 postgresql-client-18 libpq5 && for deb in *.deb; do dpkg-deb -x "$deb" pg; done)
+          test -x .tools/pg/usr/lib/postgresql/18/bin/initdb
           make test-control
