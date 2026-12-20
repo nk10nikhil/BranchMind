@@ -1,4 +1,4 @@
-export PATH := $(CURDIR)/.tools/node/bin:$(CURDIR)/.tools/go/bin:$(CURDIR)/.tools/pg/usr/lib/postgresql/18/bin:$(CURDIR)/node_modules/.bin:$(PATH)
+export PATH := $(CURDIR)/.tools/node/bin:$(CURDIR)/.tools/terraform/bin:$(CURDIR)/.tools/go/bin:$(CURDIR)/.tools/pg/usr/lib/postgresql/18/bin:$(CURDIR)/node_modules/.bin:$(PATH)
 export LD_LIBRARY_PATH := $(CURDIR)/.tools/pg/usr/lib/x86_64-linux-gnu$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
 .PHONY: bootstrap smoke fmt-check lint typecheck verify
 bootstrap:
@@ -42,3 +42,7 @@ benchmark:
 	node apps/cli/main.ts benchmark
 test-security:
 	node --test tests/integration/isolation.ts workers/browser/isolation.test.ts
+.PHONY: test-infra
+verify: test-security
+test-infra:
+	CHECKPOINT_DISABLE=1 infra/terraform/check.sh

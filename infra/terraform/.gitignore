@@ -1,0 +1,6 @@
+*.tfvars
+*.tfvars.json
+*.tfbackend
+*.plan
+*.plan.json
+crash.log

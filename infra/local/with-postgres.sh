@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Start an ephemeral Linux-local database and run one trusted developer command.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/../.."
+if [[ "${BM_ENV:-local}" != local || $# == 0 || $EUID == 0 ]]; then
+  echo "Run as a non-root local user with a command." >&2
+  exit 2
+fi
+export PATH="$PWD/.tools/go/bin:$PWD/.tools/pg/usr/lib/postgresql/18/bin:$PATH"
+if [[ -d .tools/pg ]]; then
+  export LD_LIBRARY_PATH="$PWD/.tools/pg/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+for tool in psql go openssl; do command -v "$tool" >/dev/null; done
+compose=(docker compose)
+if command -v docker-compose >/dev/null; then compose=(docker-compose); fi
+"${compose[@]}" version >/dev/null
+unset PGUSER PGPASSWORD PGHOSTADDR PGSERVICE PGSERVICEFILE PGOPTIONS
+BM_CLUSTER="$(mktemp -d /tmp/branchmind-local.XXXXXXXX)"
+BM_UID="$(id -u)"
+BM_GID="$(id -g)"
+export BM_CLUSTER BM_UID BM_GID
+export BM_ENV=local PGDATABASE=branchmind_local PGPORT=5432 PGHOST="$BM_CLUSTER/socket"
+export PGPASSFILE="$BM_CLUSTER/pgpass"
+compose+=(-p "bm-$(openssl rand -hex 6)" -f infra/local/compose.yaml)
+started=false
+cleanup() {
+  local status=$?
+  if [[ "$started" == true ]]; then
+    "${compose[@]}" down --volumes || status=1
+  fi
+  rm -r -- "$BM_CLUSTER"
+  return "$status"
+}
+trap cleanup EXIT
+mkdir "$PGHOST"
+openssl rand -hex 32 > "$BM_CLUSTER/migration"
+if [[ "$1" == --check ]]; then "${compose[@]}" config --quiet; exit; fi
+started=true
+"${compose[@]}" up --wait --wait-timeout 60
+printf '*:5432:branchmind_local:bm_migrate:%s\n' "$(< "$BM_CLUSTER/migration")" > "$PGPASSFILE"
+api="$(openssl rand -hex 32)"
+scheduler="$(openssl rand -hex 32)"
+API_DB_PASSWORD="$api" SCHEDULER_DB_PASSWORD="$scheduler" psql -Xq -v ON_ERROR_STOP=1 -U bm_migrate <<'SQL'
+\getenv api_password API_DB_PASSWORD
+\getenv scheduler_password SCHEDULER_DB_PASSWORD
+CREATE ROLE bm_api LOGIN NOINHERIT PASSWORD :'api_password';
+CREATE ROLE bm_scheduler LOGIN NOINHERIT PASSWORD :'scheduler_password';
+SQL
+(cd services/control && go run ./cmd/migrate)
+psql -Xq -v ON_ERROR_STOP=1 -U bm_migrate -f db/seeds/local.sql
+printf '*:5432:branchmind_local:bm_api:%s\n*:5432:branchmind_local:bm_scheduler:%s\n' "$api" "$scheduler" > "$PGPASSFILE"
+unset api scheduler
+"$@"
