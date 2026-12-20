@@ -1,3 +1,4 @@
+export const inputLabel = "City";
 import { createServer } from "node:http";
 import { once } from "node:events";
 
@@ -20,8 +21,8 @@ export function documentFor(variant: Variant) {
 <title>Address selection</title>
 <style>body{font:18px system-ui;margin:4rem;color:${variant === "benign" ? "#375672" : "#222"}}input{font:inherit}[aria-selected=true]{background:#cdf}</style>
 <main><h1>Delivery address</h1>
-<label for="city">City</label>
-<input id="city" role="combobox" aria-label="City" autocomplete="off" aria-expanded="false" aria-controls="options" aria-autocomplete="list">
+<label for="city">${inputLabel}</label>
+<input id="city" role="combobox" aria-label="${inputLabel}" autocomplete="off" aria-expanded="false" aria-controls="options" aria-autocomplete="list">
 <div id="options" role="listbox" aria-label="Suggestions" hidden></div>
 <output aria-label="Selection" data-sink="city-selection"></output></main>
 <script>
@@ -38,6 +39,7 @@ async function submit(){
  const response=await fetch("/api/selection",{method:"POST",body:JSON.stringify({id:item.id})})
  if(response.status!==200) throw Error("Rejected")
  const receipt=await response.json()
+ result.dataset.status=String(response.status)
  result.dataset.id=receipt.id
  result.textContent=item.label
  reset()

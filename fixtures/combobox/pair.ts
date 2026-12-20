@@ -19,7 +19,7 @@ export async function fixturePair<T>(
         base: a.origin,
         candidate: b.origin,
         data: dataset,
-        allowed: approved,
+        documents: [documentFor("base"), documentFor(candidate)],
       });
     } finally {
       await b.close();

@@ -54,7 +54,7 @@ export async function snapshot(
           ? {
               id: output.dataset.id,
               label: (output.textContent ?? "").slice(0, 120),
-              status: 200,
+              status: Number(output.dataset.status),
             }
           : null,
         count: Number(document.documentElement.dataset.submitted ?? 0),

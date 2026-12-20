@@ -18,6 +18,37 @@ export function local(origin: string) {
     throw Error("Expected loopback origin with explicit unprivileged port");
   return origin;
 }
+export async function fixtureDocument(
+  origin: string,
+  path: string,
+  allowed: readonly string[],
+  signal?: AbortSignal,
+) {
+  const timeout = AbortSignal.timeout(3000);
+  const response = await fetch(local(origin) + path, {
+    redirect: "error",
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  });
+  if (
+    response.status !== 200 ||
+    !response.body ||
+    response.headers.has("content-encoding")
+  ) {
+    await response.body?.cancel();
+    throw Error("Invalid fixture response");
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.byteLength;
+    if (size > 65536) throw Error("Oversized fixture response");
+    chunks.push(chunk);
+  }
+  const body = Buffer.concat(chunks).toString("utf8");
+  if (!allowed.includes(body))
+    throw Error("Fixture identity changed or not approved");
+  return body;
+}
 export const contextOptions = {
   locale: "en-US",
   timezoneId: "UTC",
@@ -58,19 +89,21 @@ export class Session {
         request.url() === this.origin + this.data.path &&
         request.frame() === this.page.mainFrame()
       ) {
-        const res = await route.fetch({ maxRedirects: 0, timeout: 3000 });
-        if (res.status() === 200 && this.allowed.includes(await res.text())) {
-          await route.fulfill({
-            status: 200,
-            contentType: "text/html; charset=utf-8",
-            body: await res.text(),
-            headers: {
-              "Content-Security-Policy":
-                "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'",
-            },
-          });
-          return;
-        }
+        const body = await fixtureDocument(
+          this.origin,
+          this.data.path,
+          this.allowed,
+        );
+        await route.fulfill({
+          status: 200,
+          contentType: "text/html; charset=utf-8",
+          body,
+          headers: {
+            "Content-Security-Policy":
+              "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'",
+          },
+        });
+        return;
       }
       const value = url.searchParams.get("q");
       const item = this.data.records.find((i) => i.query === value);
@@ -97,7 +130,8 @@ export class Session {
         );
         if (record) {
           this.receipts.push(record.id);
-          this.events.push(`submit ${record.id} HTTP 200`);
+          this.events.push("receipt");
+
           await route.fulfill({ status: 200, json: { id: record.id } });
           return;
         }
@@ -135,10 +169,17 @@ export class Session {
     );
     if (
       this.failed ||
+      (state.selection && state.selection.status !== 200) ||
       state.selection?.id !== this.receipts.at(-1) ||
       state.count !== this.receipts.length
     )
       throw Error("Fixture contract violation");
+    if (state.selection && this.events.some((e) => e === "receipt"))
+      this.events = this.events.map((e) =>
+        e === "receipt"
+          ? `submit ${state.selection?.id} HTTP ${state.selection?.status}`
+          : e,
+      );
     return { state, events: this.events.splice(0), action };
   }
   async step(a: Action) {
@@ -203,8 +244,9 @@ export async function play(
 ): Promise<Trace> {
   signal?.throwIfAborted();
   const context = await browser.newContext(contextOptions);
+  let closing: Promise<void> | undefined;
   const stop = () => {
-    void context.close();
+    closing ??= context.close();
   };
   signal?.addEventListener("abort", stop, { once: true });
   try {
@@ -218,6 +260,7 @@ export async function play(
     return frames;
   } finally {
     signal?.removeEventListener("abort", stop);
-    await context.close();
+    stop();
+    await closing;
   }
 }

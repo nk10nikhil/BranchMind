@@ -4,9 +4,9 @@ See [proof obligations](../BranchMind-Codex-Master-Prompt.md#14--execution-miles
 
 | ID | Status | Tasks and next proof |
 |---|---|---|
-| M00 | PARTIAL | Inventory, pin dependencies, bootstrap, sandbox smoke, remote CI |
-| M01 | PARTIAL | Reproduce stale selection and verify control matrix |
-| M02 | NOT RUN | Traverse paired graph and verify budgets |
+| M00 | VERIFIED | c8c519b CI sandbox smoke, frozen bootstrap and access inventory |
+| M01 | VERIFIED | Eight comparisons in local and GitHub CI, semantic IDs and HTTP status |
+| M02 | PARTIAL | Paired priority search and bounded graph tests. Further timing profiles remain |
 | M03 | NOT RUN | Confirm, minimize and prove exported test |
 | M04 | NOT RUN | Replay UI, keyboard and responsive checks |
 | M05 | NOT RUN | Identity, projects, policies, RLS and migrations |

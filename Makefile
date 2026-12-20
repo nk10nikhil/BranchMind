@@ -18,3 +18,9 @@ verify: fmt-check lint typecheck smoke
 test-integration:
 	node apps/cli/main.ts controls
 verify: test-integration
+.PHONY: test test-discovery
+test:
+	node --test tests/unit/*.ts
+test-discovery:
+	node --test tests/integration/*.ts
+verify: test test-discovery

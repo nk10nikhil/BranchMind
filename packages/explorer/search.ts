@@ -1,0 +1,145 @@
+import type { Action, Pair } from "../contracts/model.ts";
+import type { Config } from "../config/index.ts";
+import { compare, digest } from "../diff/compare.ts";
+import { actions } from "./grammar.ts";
+
+export type Execute = (steps: Action[], signal?: AbortSignal) => Promise<Pair>;
+type Edge = { steps: Action[]; rank: number; tie: string; from: number };
+type Options = {
+  prune?: boolean;
+  breadthFirst?: boolean;
+  grammar?: typeof actions;
+  signal?: AbortSignal;
+};
+export async function search(run: Execute, c: Config, options: Options = {}) {
+  const started = performance.now(),
+    budget = c.budgets;
+  const timeout = AbortSignal.timeout(budget.wallSeconds * 800);
+  const signal = options.signal
+    ? AbortSignal.any([timeout, options.signal])
+    : timeout;
+  const frontier: Edge[] = [{ steps: [], rank: 0, tie: "", from: -1 }];
+  const seen = new Map<string, Set<string>>();
+  const graph: {
+    from: number;
+    action: Action | null;
+    key: string;
+    difference: boolean;
+  }[] = [];
+  let transitions = 0,
+    pruned = 0,
+    untested = 0,
+    initial = "",
+    depthStops = 0,
+    bytes = 0;
+  let review: Pair | undefined;
+  function result(reason: string, found?: Pair) {
+    return {
+      reason,
+      found,
+      review,
+      graph,
+      states: graph.length,
+      transitions,
+      pruned,
+      untested:
+        untested +
+        frontier.filter((e) => e.steps.at(-1)?.kind === "release").length,
+      remaining: frontier.length,
+      depthStops,
+      searchMs: Math.round(performance.now() - started),
+    };
+  }
+  while (frontier.length) {
+    options.signal?.throwIfAborted();
+    if (performance.now() - started >= budget.wallSeconds * 800)
+      return result("deadline");
+    if (graph.length >= budget.states) return result("states");
+    frontier.sort((a, b) => b.rank - a.rank || a.tie.localeCompare(b.tie));
+    const next = frontier[0];
+    if (!next) break;
+    const { steps, from } = next;
+    if (transitions + steps.length > Math.floor(budget.transitions * 0.8))
+      return result("transitions");
+    frontier.shift();
+    transitions += steps.length;
+    let pair: Pair;
+    try {
+      pair = await run(steps, signal);
+    } catch (error) {
+      options.signal?.throwIfAborted();
+      if (timeout.aborted) return result("deadline");
+      throw error;
+    }
+    options.signal?.throwIfAborted();
+    if (
+      timeout.aborted ||
+      performance.now() - started >= budget.wallSeconds * 800
+    )
+      return result("deadline");
+    const reset = digest([pair.base[0], pair.candidate[0]]);
+    if (initial && initial !== reset) throw Error("Contaminated initial state");
+    initial = reset;
+    const a = pair.base.at(-1)?.state,
+      b = pair.candidate.at(-1)?.state;
+    if (!a || !b) throw Error("Missing checkpoint");
+    const diff = compare(pair);
+    const canonical = JSON.stringify([
+      1,
+      a,
+      b,
+      steps.slice(-2),
+      steps.findLast((x) => x.kind === "fill" || x.kind === "clear"),
+    ]);
+    const key = digest(canonical);
+    const bucket = seen.get(key) ?? new Set<string>();
+    if (options.prune !== false && bucket.has(canonical)) {
+      pruned++;
+      continue;
+    }
+    bucket.add(canonical);
+    seen.set(key, bucket);
+    bytes += Buffer.byteLength(canonical);
+    if (bytes > budget.evidenceMiB * 524288) return result("evidence");
+    const parent =
+      graph.push({
+        from,
+        action: steps.at(-1) ?? null,
+        key,
+        difference: diff.divergence >= 0,
+      }) - 1;
+    if (diff.signature) return result("difference", pair);
+    if (diff.divergence >= 0) review ??= pair;
+    const generate = options.grammar ?? actions;
+    const left = generate(a, c.inputs, steps),
+      right = generate(b, c.inputs, steps);
+    const common = new Set(right.map((x) => JSON.stringify(x.action)));
+    if (
+      left.length !== right.length ||
+      left.some((x) => !common.has(JSON.stringify(x.action)))
+    )
+      review ??= pair;
+    if (steps.length >= budget.depth) {
+      if (left.length || right.length) depthStops++;
+      continue;
+    }
+    let releases = 0;
+    for (const { action, weight } of left) {
+      if (!common.has(JSON.stringify(action))) continue;
+      if (action.kind === "release" && ++releases > budget.schedulesPerPrefix) {
+        untested++;
+        continue;
+      }
+      const path = [...steps, action];
+      frontier.push({
+        steps: path,
+        from: parent,
+        rank: options.breadthFirst
+          ? -path.length
+          : weight + (diff.divergence >= 0 ? 40 : 0),
+        tie: digest([c.seed, path]),
+      });
+    }
+  }
+  return result(depthStops ? "depth" : untested ? "schedules" : "exhausted");
+}

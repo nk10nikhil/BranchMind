@@ -1,0 +1,139 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as fc from "fast-check";
+import { defaults, parseConfig } from "../../packages/config/index.ts";
+import { search } from "../../packages/explorer/search.ts";
+import type { Action, State } from "../../packages/contracts/model.ts";
+import type { Choice } from "../../packages/explorer/grammar.ts";
+import { local } from "../../packages/scheduler-browser/session.ts";
+const state: State = {
+  active: null,
+  descendant: null,
+  selection: null,
+  count: 0,
+  controls: [],
+  route: "/",
+  pending: [],
+  clock: 0,
+};
+const reset = async (steps: Action[]) => {
+  const trace = [null, ...steps].map((action) => ({
+    action,
+    state,
+    events: [],
+  }));
+  return { base: trace, candidate: trace };
+};
+const grammar = (): Choice[] => [
+  { weight: 1, action: { kind: "key", key: "Tab" } },
+  { weight: 1, action: { kind: "key", key: "Shift+Tab" } },
+];
+test("exhaustive reference mode visits every binary prefix", async () => {
+  for (let depth = 1; depth < 6; depth++) {
+    const c = { ...defaults, budgets: { ...defaults.budgets, depth } };
+    const result = await search(reset, c, {
+      grammar,
+      breadthFirst: true,
+      prune: false,
+    });
+    assert.equal(result.states, 2 ** (depth + 1) - 1);
+    assert.equal(result.reason, "depth");
+  }
+});
+test("cycles converge with seeded order, enforce cancellation and clean reset", async () => {
+  const one = await search(reset, defaults, { grammar });
+  const two = await search(reset, defaults, { grammar });
+  assert.deepEqual(one.graph, two.graph);
+  assert.equal(one.states, 7);
+  assert.equal(one.pruned, 8);
+  assert.equal(one.reason, "exhausted");
+  await assert.rejects(
+    search(reset, defaults, { signal: AbortSignal.abort() }),
+    /abort/i,
+  );
+  await assert.rejects(
+    search(
+      async (steps) => {
+        const p = await reset(steps);
+        if (steps.length && p.base[0])
+          p.base[0].state = { ...state, clock: 34 };
+        return p;
+      },
+      defaults,
+      { grammar },
+    ),
+    /Contaminated/,
+  );
+});
+test("randomized budget bounds", async () => {
+  await fc.assert(
+    fc.asyncProperty(
+      fc.integer({ min: 1, max: 30 }),
+      fc.integer({ min: 1, max: 40 }),
+      async (states, transitions) => {
+        const r = await search(
+          reset,
+          {
+            ...defaults,
+            budgets: { ...defaults.budgets, states, transitions },
+          },
+          { grammar, prune: false },
+        );
+        assert.ok(r.states <= states && r.transitions <= transitions);
+        assert.ok(["states", "transitions"].includes(r.reason));
+      },
+    ),
+    { seed: 42 },
+  );
+});
+test("local config rejects unknown keys and non-local origins", () => {
+  for (const base of [
+    "http://localhost:9999",
+    "http://127.0.0.1:80",
+    "http://127.0.0.1:3000/",
+    ["http://127.0.0.1:3000", "localhost"].join("@"),
+    "https://example.org",
+  ]) {
+    assert.throws(() => local(base));
+    assert.throws(() => parseConfig({ ...defaults, base }));
+  }
+  assert.throws(() =>
+    parseConfig({ ...defaults, privacy: { ...defaults.privacy, video: true } }),
+  );
+  assert.throws(() =>
+    parseConfig({ ...defaults, budgets: { ...defaults.budgets, states: 251 } }),
+  );
+});
+test("terminal leaf cannot conceal cancellation or deadline", async () => {
+  const abort = new AbortController();
+  await assert.rejects(
+    search(
+      (steps) => {
+        abort.abort();
+        return reset(steps);
+      },
+      defaults,
+      { grammar: () => [], signal: abort.signal },
+    ),
+    /abort/i,
+  );
+  const r = await search(
+    async (steps, signal) => {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 1200);
+        signal?.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          { once: true },
+        );
+      });
+      return reset(steps);
+    },
+    { ...defaults, budgets: { ...defaults.budgets, wallSeconds: 1 } },
+    { grammar: () => [] },
+  );
+  assert.equal(r.reason, "deadline");
+});
