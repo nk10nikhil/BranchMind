@@ -1,0 +1,16 @@
+# BranchMind synthetic regression
+
+Use the Node version in `.node-version` and a non-root account with Chromium sandbox support.
+
+```sh
+npm ci --ignore-scripts
+./node_modules/.bin/playwright install chromium --only-shell
+./node_modules/.bin/tsc --noEmit
+npm test
+```
+
+All three tests use the same recorded sequence in `manifest.json`. Each starts a new loopback fixture and fresh browser context. The test holds requests until their recorded release and checks the ID submitted to a synthetic sink.
+
+A reproduced regression has two passes (base, fixed) and one failure (broken) at the selected entity assertion. The full matrix exits with code 1 in this case. Timeouts, failed launches and other errors do not establish a regression. To run a single build, use `npm test -- --grep fixed` or substitute `base` or `broken`.
+
+No external service is needed after installing dependencies and the browser.

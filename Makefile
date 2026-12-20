@@ -24,3 +24,8 @@ test:
 test-discovery:
 	node --test tests/integration/*.ts
 verify: test test-discovery
+.PHONY: test-e2e
+test-e2e:
+	node tests/e2e/export.ts
+	node tests/e2e/proof.ts
+verify: test-e2e

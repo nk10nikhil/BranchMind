@@ -1,0 +1,40 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "@playwright/test";
+import { dataset, documentFor, serve } from "./fixtures/combobox/server.ts";
+import { manifestSchema } from "./packages/codegen/manifest.ts";
+import { play } from "./packages/scheduler-browser/session.ts";
+
+const { steps, expectedId } = manifestSchema.parse(
+  JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url), "utf8")),
+);
+
+test.use({
+  browserName: "chromium",
+  launchOptions: { chromiumSandbox: true },
+  screenshot: "off",
+  trace: "off",
+  video: "off",
+});
+
+for (const variant of ["base", "broken", "fixed"] as const) {
+  test(variant, async ({ browser }, info) => {
+    const fixture = await serve(variant);
+    try {
+      const trace = await play(
+        browser,
+        fixture.origin,
+        dataset,
+        [documentFor(variant)],
+        steps,
+      );
+      const selected = trace.at(-1)?.state.selection;
+      expect(selected?.status).toBe(200);
+      info.annotations.push({ type: "selected", description: selected?.id });
+      expect(selected?.id, "Selected entity must match the baseline").toBe(
+        expectedId,
+      );
+    } finally {
+      await fixture.close();
+    }
+  });
+}

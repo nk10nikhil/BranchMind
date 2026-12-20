@@ -1,0 +1,64 @@
+import type { Action, Pair } from "../contracts/model.ts";
+import { compare, digest } from "./compare.ts";
+import { minimize } from "../reducer/index.ts";
+import type { Execute } from "../explorer/search.ts";
+
+export function stepsOf(pair: Pair) {
+  return pair.base.flatMap((f) => (f.action ? [f.action] : []));
+}
+export async function confirm(
+  original: Pair,
+  execute: Execute,
+  remaining: number,
+  signal?: AbortSignal,
+) {
+  const attempts: Pair[] = [];
+  let spent = 0,
+    reductions = 0;
+  const initial = compare(original),
+    steps = stepsOf(original);
+  function result(
+    classification: "flaky" | "confirmed" | "incomplete",
+    minimal = original,
+  ) {
+    return {
+      classification,
+      attempts,
+      original,
+      minimal,
+      spent,
+      reductions,
+      diff: compare(minimal),
+    };
+  }
+  if (!initial.signature) throw Error("No selection violation");
+  async function run(path: Action[]) {
+    signal?.throwIfAborted();
+    spent += path.length;
+    const pair = await execute(path, signal);
+    signal?.throwIfAborted();
+    return pair;
+  }
+  for (let i = 0; i < 3; i++) {
+    if (spent + steps.length > remaining) return result("incomplete");
+    attempts.push(await run(steps));
+  }
+  if (
+    attempts.some(
+      (p) =>
+        digest(p.base) !== digest(original.base) ||
+        compare(p).signature !== initial.signature,
+    )
+  )
+    return result("flaky");
+  if (spent + steps.length > remaining) return result("incomplete");
+  const reduced = await minimize(steps, async (trial) => {
+    if (spent + trial.length + steps.length > remaining) return false;
+    const candidate = await run(trial);
+    reductions++;
+    return compare(candidate).signature === initial.signature;
+  });
+  const final = await run(reduced.steps);
+  if (compare(final).signature !== initial.signature) return result("flaky");
+  return result("confirmed", final);
+}

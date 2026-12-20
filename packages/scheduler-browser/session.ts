@@ -205,6 +205,12 @@ export class Session {
       this.clock += a.ms;
     } else {
       const before = this.receipts.length;
+      const expectsSubmission =
+        a.kind === "key" &&
+        a.key === "Enter" &&
+        (await page.evaluate(() =>
+          document.activeElement?.hasAttribute("aria-activedescendant"),
+        ));
       if (a.kind === "key") {
         await page.keyboard.press(a.key);
       } else {
@@ -220,10 +226,7 @@ export class Session {
           ]);
         } else await locator[a.kind]();
       }
-      if (
-        (a.kind === "key" && a.key === "Enter") ||
-        (a.kind === "click" && a.role === "option")
-      ) {
+      if (expectsSubmission || (a.kind === "click" && a.role === "option")) {
         await page.waitForFunction(
           (n) => Number(document.documentElement.dataset.submitted ?? 0) > n,
           before,
