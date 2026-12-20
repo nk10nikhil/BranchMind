@@ -1,0 +1,15 @@
+.tools/
+.branchmind/
+node_modules/
+dist/
+.next/
+.env*
+!.env.example
+test-results/
+playwright-report/
+coverage/
+*.tfstate*
+.terraform/
+*.tfplan
+*.pem
+*.key

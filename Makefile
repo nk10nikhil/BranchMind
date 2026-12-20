@@ -1,0 +1,16 @@
+export PATH := $(CURDIR)/.tools/node/bin:$(CURDIR)/.tools/go/bin:$(CURDIR)/.tools/pg/usr/lib/postgresql/18/bin:$(CURDIR)/node_modules/.bin:$(PATH)
+export LD_LIBRARY_PATH := $(CURDIR)/.tools/pg/usr/lib/x86_64-linux-gnu$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
+.PHONY: bootstrap smoke fmt-check lint typecheck verify
+bootstrap:
+	@test "$$(node -v)" = "v$$(cat .node-version)" || (echo 'Install Node listed in .node-version'; exit 2)
+	npm ci --ignore-scripts
+	playwright install chromium --only-shell
+smoke:
+	node scripts/smoke.ts
+fmt-check:
+	prettier --check '**/*.{ts,css,html}' tsconfig.json package.json
+lint:
+	biome lint scripts apps/cli packages fixtures tests
+typecheck:
+	tsc -p tsconfig.json
+verify: fmt-check lint typecheck smoke
