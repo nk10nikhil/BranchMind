@@ -32,8 +32,7 @@ jobs:
           cache: false
       - name: Verify migrations, race safety and isolation
         run: |
-          sudo apt-get update -qq
-          mkdir -p .tools/pg
-          (cd .tools && apt-get download postgresql-18 postgresql-client-18 libpq5 && for deb in *.deb; do dpkg-deb -x "$deb" pg; done)
-          test -x .tools/pg/usr/lib/postgresql/18/bin/initdb
-          make test-control
+          export PATH="/usr/lib/postgresql/18/bin:$PATH"
+          test -x /usr/lib/postgresql/18/bin/initdb
+          postgres --version
+          make test-control restore
