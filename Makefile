@@ -46,3 +46,11 @@ test-security:
 verify: test-security
 test-infra:
 	CHECKPOINT_DISABLE=1 infra/terraform/check.sh
+.PHONY: test-control control control-smoke
+control:
+	scripts/control-dev.sh
+control-smoke:
+	scripts/control-smoke.sh
+test-control:
+	test -z "$$(gofmt -l services/control)"
+	scripts/control-test.sh

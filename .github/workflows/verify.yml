@@ -19,3 +19,19 @@ jobs:
           package-manager-cache: false
       - run: scripts/check-index.sh
       - run: make bootstrap verify
+  control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: services/control/go.mod
+          cache: false
+      - name: Verify migrations, race safety and isolation
+        run: |
+          test -x /usr/lib/postgresql/18/bin/initdb
+          export PATH="/usr/lib/postgresql/18/bin:$PATH"
+          make test-control

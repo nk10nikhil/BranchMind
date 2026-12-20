@@ -45,3 +45,5 @@ Exit codes for comparisons are 0 for complete passing scope, 1 for a confirmed v
 [Architecture](docs/ARCHITECTURE.md) · [Verification](docs/TEST_REPORT.md) · [Measurements](docs/PERFORMANCE.md) · [Tracker](docs/BUILD_STATUS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 Run `make verify` for the local engine suite. Proof includes [mobile](docs/verification/360-dark.png), [tablet](docs/verification/768-light.png) and [wide desktop](docs/verification/1600-dark.png) views. The engine has been measured on one synthetic fixture family. Hosted execution is disabled. No production release or open-source license has been issued.
+
+See the [local control plane guide](docs/control/README.md) for the synthetic Go API, PostgreSQL roles, coordinator, events and job recovery tests. Run `make test-control` separately with Go 1.27.5 and PostgreSQL 18 on PATH.

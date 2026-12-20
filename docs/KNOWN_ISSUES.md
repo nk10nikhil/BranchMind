@@ -1,3 +1,2 @@
 # Known issues
-
-Docker and Terraform absent. GitHub CLI installed under .tools locally. No cloud deployment authorized.
+No authorized cloud environment, OIDC or GitHub App sandbox. Docker daemon unavailable. Terraform, Go, Node, PostgreSQL and GitHub CLI were unpacked under .tools on the development machine. Use equivalent versions from the documented prerequisite lists on fresh clones. Two review subagents stopped when workspace credits were exhausted. Their partial changes require central verification.
