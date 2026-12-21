@@ -16,7 +16,7 @@ scripts/control-smoke.sh
 
 The dev command creates a disposable database and starts the API on http://127.0.0.1:8080 plus one coordinator. Use Ctrl+C to stop both and remove the temporary database. Evidence stays in the private local .branchmind directory. Never point the scripts at a live database. Every launch creates its own restricted temporary directory, starts an unprivileged local cluster on a private Unix socket without TCP and applies migrations and seeds. Local socket trust assumes all processes under this OS user are trusted. The coordinator launches only the checked-in synthetic CLI adapter. It passes PATH, HOME and the optional browser-cache path, with no inherited database settings. This model cannot provide malicious-worker containment.
 
-[OpenAPI v1](../../services/control/api/openapi.json) describes 30 operations. The client uses credentialed fetch from http://127.0.0.1:3000 or the explicit loopback BM_WEB_ORIGIN. Mutations require an exact Origin and the X-BranchMind header set to 1. All tenant calls use X-Organization-ID. The login endpoint accepts only seeded synthetic identities. The host-only HttpOnly SameSite Strict cookie expires after 30 minutes idle or eight hours total, rotates at login and is revoked at logout. HTTP is local only.
+[OpenAPI v1](../../services/control/api/openapi.json) describes 32 operations. The client uses credentialed fetch from http://127.0.0.1:3000 or the explicit loopback BM_WEB_ORIGIN. Mutations require an exact Origin and the X-BranchMind header set to 1. All tenant calls use X-Organization-ID. The login endpoint accepts only seeded synthetic identities. The host-only HttpOnly SameSite Strict cookie expires after 30 minutes idle or eight hours total, rotates at login and is revoked at logout. HTTP is local only.
 
 | User | Organization | Permissions |
 | --- | --- | --- |
@@ -75,3 +75,11 @@ The run list applies filters before pagination. Submit Search history to match a
 ## Project names and slugs
 
 Owners and admins can PATCH `/v1/projects/{id}` with `expectedVersion` and a name, a slug or both. Save the returned version for the next edit. A changed project increments its version and produces an audit entry in the same transaction. An unchanged submission keeps both intact. A 409 with `stale_project` asks the editor to reconcile the saved fields with the draft. A 409 with `slug_taken` requires a different slug within that organization. Links and existing runs use the stable project UUID.
+
+## Comparison limits
+
+All members can read `GET /v1/projects/{id}/policy`. Owners and admins can use **Set run limit** or POST `{"expectedVersion":1,"budgetCap":90}` to the same path. Limits are 1–600 seconds per run including queue time. Saving a changed value creates an immutable revision and one audit entry. Existing jobs keep their deadlines. A stale edit returns HTTP 409 and preserves the draft for review.
+
+Send the displayed `policyVersion` on a new comparison. Older clients may omit it to select the current revision at admission. A new retry or replay against a retired policy returns `stale_policy`. Start a fresh comparison after reviewing the new limit. Repeating a previously accepted request with the same key returns its original receipt even if the limit has fallen. A different seed, budget, source or explicitly conflicting policy version requires a new key. Evidence permissions and expiration still apply.
+
+A shared transaction lock per project lets concurrent submissions proceed together. Publication takes the exclusive lock, then reads the latest revision before inserting. The database checks the cap and revision on run insertion. The digest includes the resolved version using the original v1 encoding.

@@ -137,6 +137,8 @@ func New(db *pgxpool.Pool, origin string, revisions Revisions) (*API, error) {
 	a.handle("GET /v1/projects", "read", 200, projects)
 	a.handle("GET /v1/projects/{id}", "read", 200, project)
 	a.handle("PATCH /v1/projects/{id}", "admin", 200, editProject)
+	a.handle("GET /v1/projects/{id}/policy", "read", 200, getPolicy)
+	a.handle("POST /v1/projects/{id}/policy", "admin", 200, publishPolicy)
 	a.handle("POST /v1/projects", "admin", 201, createProject)
 	a.handle("GET /v1/projects/{id}/runs", "read", 200, runs)
 	a.handle("POST /v1/projects/{id}/runs", "execute", 202, a.createRun)

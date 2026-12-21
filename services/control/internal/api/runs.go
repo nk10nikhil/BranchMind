@@ -29,30 +29,42 @@ type runInput struct {
 	Budget int    `json:"budget"`
 }
 type run struct {
-	ConfigDigest string    `json:"configDigest"`
-	StatusURL    string    `json:"statusUrl"`
-	ID           string    `json:"id"`
-	Project      string    `json:"projectId"`
-	Status       string    `json:"status"`
-	Verdict      string    `json:"verdict"`
-	Base         string    `json:"baseSha"`
-	Head         string    `json:"headSha"`
-	Seed         int       `json:"seed"`
-	Budget       int       `json:"budget"`
-	Created      time.Time `json:"createdAt"`
-	Report       string    `json:"reportId,omitempty"`
-	Parent       string    `json:"parentRunId,omitempty"`
-	Operation    string    `json:"operation,omitempty"`
+	PolicyVersion int32     `json:"policyVersion"`
+	ConfigDigest  string    `json:"configDigest"`
+	StatusURL     string    `json:"statusUrl"`
+	ID            string    `json:"id"`
+	Project       string    `json:"projectId"`
+	Status        string    `json:"status"`
+	Verdict       string    `json:"verdict"`
+	Base          string    `json:"baseSha"`
+	Head          string    `json:"headSha"`
+	Seed          int       `json:"seed"`
+	Budget        int       `json:"budget"`
+	Created       time.Time `json:"createdAt"`
+	Report        string    `json:"reportId,omitempty"`
+	Parent        string    `json:"parentRunId,omitempty"`
+	Operation     string    `json:"operation,omitempty"`
 }
 
 func (a *API) createRun(ctx context.Context, s scope, r *http.Request) (any, error) {
-	var in runInput
+	var body struct {
+		runInput
+		PolicyVersion json.RawMessage `json:"policyVersion"`
+	}
+	in := &body.runInput
+	var version int32
 	key := r.Header.Get("Idempotency-Key")
-	if !keyPattern.MatchString(key) || decode(r, &in) != nil || in.Seed == nil || *in.Seed < 0 || in.Budget < 1 || in.Budget > 600 ||
+	if !keyPattern.MatchString(key) || decode(r, &body) != nil {
+		return nil, invalid
+	}
+	if body.PolicyVersion != nil && (json.Unmarshal(body.PolicyVersion, &version) != nil || version < 1) {
+		return nil, invalid
+	}
+	if in.Seed == nil || *in.Seed < 0 || in.Budget < 1 || in.Budget > 600 ||
 		!sha.MatchString(in.Base) || !sha.MatchString(in.Head) || in.Revisions != a.revisions {
 		return nil, invalid
 	}
-	return admit(ctx, s, r.PathValue("id"), key, in, source{})
+	return admit(ctx, s, r.PathValue("id"), key, *in, version, source{})
 }
 
 type source struct {
@@ -76,7 +88,7 @@ func (a *API) linked(replay bool) handler {
 				return nil, err
 			}
 		}
-		parent, err := s.scanRun(s.tx.QueryRow(ctx, selectRun+"WHERE r.org_id=$1 AND r.id=$2 AND r.policy_version=1", s.org, src.RunID))
+		parent, err := s.scanRun(s.tx.QueryRow(ctx, selectRun+"WHERE r.org_id=$1 AND r.id=$2", s.org, src.RunID))
 		if err != nil {
 			return nil, err
 		}
@@ -92,41 +104,53 @@ func (a *API) linked(replay bool) handler {
 			return nil, problem{410, "evidence_unavailable", "Run a fresh comparison to generate new evidence."}
 		}
 		seed := int32(parent.Seed)
-		return admit(ctx, s, parent.Project, key, runInput{Revisions: a.revisions, Seed: &seed, Budget: parent.Budget}, src)
+		return admit(ctx, s, parent.Project, key, runInput{Revisions: a.revisions, Seed: &seed, Budget: parent.Budget}, parent.PolicyVersion, src)
 	}
 }
 
-func admit(ctx context.Context, s scope, project, key string, in runInput, src source) (any, error) {
-	var cap int
-	err := s.tx.QueryRow(ctx, "SELECT budget_cap FROM policy_versions WHERE org_id=$1 AND project_id=$2 AND version=1", s.org, project).Scan(&cap)
-	if err != nil {
-		return nil, err
-	}
-	if in.Budget > cap {
-		return nil, invalid
-	}
-	config := []any{"address-v1", project, 1, in}
+// The version is encoded once, outside runInput, preserving legacy v1 digests.
+func configDigest(project string, version int32, in runInput, src source) string {
+	config := []any{"address-v1", project, version, in}
 	if src.RunID != "" {
 		config = append(config, src)
 	}
 	raw, _ := json.Marshal(config)
 	sum := sha256.Sum256(raw)
-	digest := hex.EncodeToString(sum[:])
+	return hex.EncodeToString(sum[:])
+}
+
+func admit(ctx context.Context, s scope, project, key string, in runInput, expected int32, src source) (any, error) {
+	p, err := lockPolicy(ctx, s, project, false)
+	if err != nil {
+		return nil, err
+	}
+	digest := configDigest(project, p.Version, in, src)
 	var id string
 	err = s.tx.QueryRow(ctx, `INSERT INTO idempotency_keys(org_id,project_id,actor_id,key,digest,run_id)
    VALUES($1,$2,$3,$4,$5,gen_random_uuid()) ON CONFLICT DO NOTHING RETURNING run_id`, s.org, project, s.actor, key, digest).Scan(&id)
 	if err == pgx.ErrNoRows {
 		var prior string
-		err = s.tx.QueryRow(ctx, "SELECT run_id,digest FROM idempotency_keys WHERE org_id=$1 AND project_id=$2 AND actor_id=$3 AND key=$4", s.org, project, s.actor, key).Scan(&id, &prior)
+		var pinned int32
+		err = s.tx.QueryRow(ctx, `SELECT k.run_id,k.digest,r.policy_version FROM idempotency_keys k
+ JOIN runs r ON (r.org_id,r.project_id,r.id)=(k.org_id,k.project_id,k.run_id)
+ WHERE k.org_id=$1 AND k.project_id=$2 AND k.actor_id=$3 AND k.key=$4`, s.org, project, s.actor, key).Scan(&id, &prior, &pinned)
 		if err != nil {
 			return nil, err
 		}
-		if prior != digest {
+		// Retrying a lost receipt must not enqueue or charge again after a policy change.
+		digest = configDigest(project, pinned, in, src)
+		if expected != 0 && expected != pinned || prior != digest {
 			return nil, conflict
 		}
 	} else {
 		if err != nil {
 			return nil, err
+		}
+		if expected != 0 && expected != p.Version {
+			return nil, stalePolicy
+		}
+		if in.Budget > p.BudgetCap {
+			return nil, problem{400, "budget_exceeded", "Reduce the run budget to the current project limit."}
 		}
 		tag, err := s.tx.Exec(ctx, `UPDATE quotas SET reserved=reserved+$2 WHERE org_id=$1 AND used+reserved+$2<=max_units`, s.org, in.Budget)
 		if err != nil {
@@ -135,8 +159,8 @@ func admit(ctx context.Context, s scope, project, key string, in runInput, src s
 		if tag.RowsAffected() != 1 {
 			return nil, throttle
 		}
-		if _, err = s.tx.Exec(ctx, `INSERT INTO runs(org_id,id,project_id,actor_id,base_sha,head_sha,seed,budget,config_digest)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, s.org, id, project, s.actor, in.Base, in.Head, *in.Seed, in.Budget, digest); err != nil {
+		if _, err = s.tx.Exec(ctx, `INSERT INTO runs(org_id,id,project_id,actor_id,base_sha,head_sha,seed,budget,config_digest,policy_version)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, s.org, id, project, s.actor, in.Base, in.Head, *in.Seed, in.Budget, digest, p.Version); err != nil {
 			return nil, err
 		}
 		if src.RunID != "" {
@@ -168,14 +192,14 @@ func admit(ctx context.Context, s scope, project, key string, in runInput, src s
 	return map[string]string{"id": id, "configDigest": digest, "statusUrl": "/v1/runs/" + id}, nil
 }
 
-const selectRun = `SELECT r.config_digest,r.id,r.project_id,r.status,r.verdict,r.base_sha,r.head_sha,r.seed,r.budget,r.created_at,coalesce(p.report_id,''),coalesce(l.source_run_id::text,''),
+const selectRun = `SELECT r.config_digest,r.id,r.project_id,r.status,r.verdict,r.base_sha,r.head_sha,r.seed,r.budget,r.policy_version,r.created_at,coalesce(p.report_id,''),coalesce(l.source_run_id::text,''),
    CASE WHEN l.source_finding_id IS NOT NULL THEN 'replay' WHEN l.source_run_id IS NOT NULL THEN 'retry' ELSE '' END
   FROM runs r LEFT JOIN run_links l ON (l.org_id,l.run_id)=(r.org_id,r.id)
   LEFT JOIN reports p ON p.org_id=r.org_id AND p.run_id=r.id AND p.expires_at>now() `
 
 func (s scope) scanRun(r pgx.Row) (run, error) {
 	var item run
-	err := r.Scan(&item.ConfigDigest, &item.ID, &item.Project, &item.Status, &item.Verdict, &item.Base, &item.Head, &item.Seed, &item.Budget, &item.Created, &item.Report, &item.Parent, &item.Operation)
+	err := r.Scan(&item.ConfigDigest, &item.ID, &item.Project, &item.Status, &item.Verdict, &item.Base, &item.Head, &item.Seed, &item.Budget, &item.PolicyVersion, &item.Created, &item.Report, &item.Parent, &item.Operation)
 	item.StatusURL = "/v1/runs/" + item.ID
 	if !authorized(s.role, "evidence") {
 		item.Report = ""
