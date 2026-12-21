@@ -210,7 +210,7 @@ func (c *Client) dispatch(ctx context.Context, d Delivery, resolver Resolver, co
 	}
 	// Reconcile an ambiguous prior write before creating another Check.
 	var list struct {
-		Total int `json:"total_count"`
+		Total *int `json:"total_count"`
 		Items []struct {
 			ID       int64
 			External string `json:"external_id"`
@@ -221,20 +221,26 @@ func (c *Client) dispatch(ctx context.Context, d Delivery, resolver Resolver, co
 	if err = c.call(ctx, "GET", path+"/commits/"+d.Head+"/check-runs?check_name=BranchMind&filter=all&per_page=100&app_id="+strconv.FormatInt(c.appID, 10), nil, &list); err != nil {
 		return err
 	}
-	if list.Total != len(list.Items) || list.Total > 100 {
+	if list.Total == nil || list.Items == nil || *list.Total != len(list.Items) || *list.Total > 100 {
 		return ErrProvider
 	}
 	var id int64
+	completed := false
 	for _, v := range list.Items {
-		if v.External == d.ID && v.Head == d.Head {
-			if id != 0 || v.ID <= 0 {
-				return ErrProvider
-			}
-			if v.Status == "completed" {
-				return nil
-			}
-			id = v.ID
+		if v.ID <= 0 || v.Head != d.Head || v.External == "" || (v.Status != "completed" && v.Status != "queued" && v.Status != "in_progress") {
+			return ErrProvider
 		}
+		if v.External != d.ID {
+			continue
+		}
+		if id != 0 {
+			return ErrProvider
+		}
+		id = v.ID
+		completed = v.Status == "completed"
+	}
+	if completed {
+		return nil
 	}
 	if id == 0 {
 		var check struct {

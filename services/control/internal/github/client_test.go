@@ -16,6 +16,7 @@ import (
 )
 
 type fakeProvider struct {
+	listing                          any
 	t                                *testing.T
 	key                              *rsa.PrivateKey
 	d                                Delivery
@@ -69,7 +70,10 @@ func (f *fakeProvider) RoundTrip(r *http.Request) (*http.Response, error) {
 		if r.URL.Query().Get("app_id") != "71" {
 			t.Fatal("missing app ID")
 		}
-		var checks []any
+		if f.listing != nil {
+			return response(f.listing)
+		}
+		checks := []any{}
 		if f.state != "" {
 			checks = append(checks, map[string]any{"id": 45, "external_id": f.d.ID, "head_sha": f.d.Head, "status": f.state})
 		}
@@ -152,5 +156,31 @@ func TestMockCheckLifecycle(t *testing.T) {
 				t.Fatal("duplicate or invalid publication")
 			}
 		})
+	}
+}
+
+func TestAmbiguousCheckListsCannotPublish(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Delivery{ID: firstID, Installation: 18, Repository: 23, Number: 4, Action: "opened", Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40)}
+	existing := map[string]any{"id": 12, "external_id": firstID, "head_sha": d.Head, "status": "completed"}
+	for i, listing := range []any{
+		map[string]any{}, map[string]any{"check_runs": []any{}}, map[string]any{"total_count": 0}, map[string]any{"total_count": 0, "check_runs": nil}, map[string]any{"total_count": 1, "check_runs": []any{map[string]any{}}},
+		map[string]any{"total_count": 2, "check_runs": []any{existing, existing}},
+	} {
+		f := &fakeProvider{t: t, key: key, d: d, listing: listing}
+		c, err := NewClient(f, key, "client", 18, 23, 71)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = c.dispatch(t.Context(), d, f, func(context.Context, Delivery, Preview, Preview) (Outcome, error) {
+			f.compares++
+			return Outcome{}, nil
+		}, publication{check: func(context.Context) error { return nil }})
+		if !errors.Is(err, ErrProvider) || f.posts != 0 || f.patches != 0 || f.compares != 0 {
+			t.Errorf("case %d permitted an ambiguous listing; posts=%d", i, f.posts)
+		}
 	}
 }
