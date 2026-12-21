@@ -41,6 +41,7 @@ dev:
 benchmark:
 	node apps/cli/main.ts benchmark
 test-security:
+	tests/security/clean.sh
 	node --test tests/integration/isolation.ts workers/browser/isolation.test.ts workers/browser/launcher.test.ts
 .PHONY: test-infra
 verify: test-security
@@ -90,3 +91,8 @@ upgrade:
 .PHONY: journey
 journey:
 	scripts/control-cluster.sh scripts/journey.sh
+.PHONY: release-check clean
+release-check:
+	scripts/release-check.sh
+clean:
+	scripts/clean.sh
