@@ -87,3 +87,6 @@ test-provenance:
 .PHONY: upgrade
 upgrade:
 	scripts/upgrade.sh
+.PHONY: journey
+journey:
+	scripts/control-cluster.sh scripts/journey.sh
