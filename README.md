@@ -55,3 +55,21 @@ See the [local control plane guide](docs/control/README.md) for the synthetic Go
 Install both sets of locked dependencies with `make bootstrap web-install`. Run `make web-check web-build`, then keep `make control` and `make web` running in separate terminals. Open [the loopback workspace](http://127.0.0.1:3000). The synthetic account selector is for a trusted local machine only.
 
 Choose Alice to open Atlas, start a comparison, then download the replay. Sign out and try Bob to see an independent organization. Vera can read Atlas summaries but cannot execute runs or retrieve evidence. Run `make test-web` while both processes are running to exercise these paths. The database is disposable. Local report files persist after shutdown.
+
+## Work with a team
+
+Use **Team access** as Alice to inspect [roles and revocation](docs/control/members.md). Changes require recent sign-in and explicit confirmation. The role editor works on [mobile](docs/verification/team-360-dark.png) and [desktop](docs/verification/team-1280-dark.png). Search project history by run, revision, verdict or seed and refine the search by author, UTC date or rule. The [mobile review](docs/verification/history-360-dark.png) shows accepted findings separately from the original verdict. Downloads check [evidence integrity](docs/control/manifest.md) before producing a replay.
+
+## Verify and operate
+
+| Command | Scope |
+| --- | --- |
+| `make journey` | Fresh two-tenant browser test and API smoke after the web build. Leave ports 3000 and 8080 free. |
+| `make test-control restore upgrade` | PostgreSQL race, authorization, backup and migration tests |
+| `make audit` | npm dependency advisories, Go module verification and govulncheck |
+| `make test-infra` | Terraform validation and mocked plans without deployment |
+| `make release-check` | [Clean-checkout rehearsal](docs/operations/release-check.md) with three proofs and three dashboard journeys |
+
+During a local [load test](docs/PERFORMANCE.md) 78 scripted comparisons succeeded at one, five and twenty concurrent pairs. At twenty pairs, 60 observations had a p95 of 1,032 ms. This measures a short Chromium replay burst. Hosted capacity remains unknown.
+
+For maintenance, see [metrics](docs/operations/telemetry.md), [retention](docs/control/retention.md), [deployment gates](docs/DEPLOYMENT.md), [incident runbooks](docs/operations/runbooks.md) and [AWS cost assumptions](docs/operations/aws.md). No live GitHub App, public endpoint or cloud account is required or configured.

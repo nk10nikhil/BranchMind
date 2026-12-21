@@ -1,19 +1,21 @@
-# Execution tracker
-2026-12-21 • Ubuntu 26.04 amd64 • local feature branch • remote nk10nikhil/BranchMind, no cloud target.
-See [proof obligations](../BranchMind-Codex-Master-Prompt.md#14--execution-milestones) for acceptance and [test log](TEST_REPORT.md) for commands and revisions.
+# BranchMind execution tracker
 
-| ID | Status | Tasks and next proof |
+2026-12-21 · Ubuntu 26.04 amd64 · feat/branchmind-engine · [repository](https://github.com/nk10nikhil/BranchMind/tree/feat/branchmind-engine). No deployment. The [test record](TEST_REPORT.md) lists exact revisions, commands, failures and reruns. See the [contract](../BranchMind-Codex-Master-Prompt.md#14--execution-milestones) for full acceptance criteria.
+
+| ID | Status | Evidence and next action |
 |---|---|---|
-| M00 | VERIFIED | c8c519b CI sandbox smoke, frozen bootstrap and access inventory |
-| M01 | VERIFIED | Eight comparisons in local and GitHub CI, semantic IDs and HTTP status |
-| M02 | PARTIAL | Paired priority search and bounded graph tests. Further timing profiles remain |
-| M03 | PARTIAL | Selection rule, three replays, bounded reduction and isolated pass/fail/pass. Additional invariants pending |
-| M04 | PARTIAL | Offline comparison, timeline, export, eight viewport checks. Manual assistive tech review pending |
-| M05 | PARTIAL | Identity, projects, RLS, 005 to 010 upgrade. Membership and policy management pending |
-| M06 | PARTIAL | Fenced jobs, usage, evidence recovery, 1d45a76 private health gauges. Hosted broker and retention pending |
-| M07 | PARTIAL | c77cf48 local capability, destination, paired admission and cleanup tests. Hosted VM boundary unverified |
-| M08 | PARTIAL | Two-organization synthetic comparison, report and role tests. 031244f decisions and audit. 7ebf73d linked replay and retry. 5e25b67 off-page recovery. ab6996f synthetic OIDC. Settings and onboarding pending |
-| M09 | PARTIAL | eb305f4 mock JWT, signed previews, bounded outbox, revocation and Check recovery. 43e4125 journals publication intent and checks durable evidence. Live sandbox deferred |
-| M10 | PARTIAL | Seven synthetic families, 78 paired load samples, 200k runs, 1M events, restore and automated accessibility verified locally. Historical corpus and soak pending |
-| M11 | PARTIAL | Private control plane, execution VPC and storage tested with mocked providers. No deployment authorized |
-| M12 | BLOCKED | e05d091 local canary policy and c1d43b9 clean rehearsal verified. Live canary needs staging and authorization |
+| M00 | VERIFIED | c8c519b clean bootstrap, inventory and CI sandbox smoke. Maintain the tool pins. |
+| M01 | VERIFIED | 18217ef scripted controls and JSON. 22513b0 fresh browser proof. Retain as a regression gate. |
+| M02 | PARTIAL | e29e84f bounded graph and independent discovery. 22513b0 finds the stale response. Expand action and timing profiles and resolve incomplete clean controls. |
+| M03 | PARTIAL | 41244fa confirmation, reduction and isolated pass/fail/pass verified again at 22513b0. Extend invariants beyond the selection fixture. |
+| M04 | PARTIAL | a48d834 standalone replay, 1362ab0 keyboard, 200% text and forced colors. Test assistive technology and full interactive graph use. |
+| M05 | PARTIAL | 29 operations, restricted member directory, audited role changes, manifest, 005 to 013 upgrade. Add invitations, versioned policy editing and real identity after approval. |
+| M06 | PARTIAL | Fencing, recovery, reservations and settlement. 278ca14 opt-in managed JSON expiry. 3cdf372 real interruption drill. Finish authenticated broker, orphan and metadata cleanup. |
+| M07 | PARTIAL | c77cf48 fake fleet tests. Verify real VM lifecycle, egress and independent termination before hosting. |
+| M08 | PARTIAL | 22513b0 two-tenant journeys, review, replay, retries, shareable history searches, team access and retention. Add environment onboarding, policy controls and live graph details. |
+| M09 | PARTIAL | 43e4125 synthetic webhook, attested previews, bounded dispatch, revocation and recovery. Integrate comparison admission and approved consumer. Real PR and branch protection BLOCKED by owner direction. |
+| M10 | PARTIAL | Seven synthetic families, three fresh journeys, bounded 78-sample load, 200k runs, 1M events, restore, dependency checks and accessibility automation. Historical corpus, sustained soak and independent security assessment pending. |
+| M11 | PARTIAL | Mocked private AWS plans, CI image builds, native upgrade and restore. Complete worker, ingress, signed image pipeline and protected rollout before a staging request. No provisioning authority. |
+| M12 | BLOCKED | e05d091 simulated canary policy and local release rehearsals. Real promotion requires staging, recovery, observation and explicit authorization. |
+
+No App installation, live PR, AWS role, paid budget, production sign-in or deployment is authorized. Test doubles never count as live verification.

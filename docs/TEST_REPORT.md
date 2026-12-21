@@ -44,3 +44,26 @@
 - VERIFIED • 43eb8bb API race tests reproduce and fix report IDs disclosed to viewers. facd8b3 reproduces and fixes restarting a bound comparison after interruption. 1d45a76 verifies coordinator metrics startup, scrape, shutdown and three Go race runs with 91.2% telemetry package statement coverage.
 - VERIFIED • 43e4125 make test-control restore upgrade passed through 010. The lost PATCH test initially settled a different conclusion. Retesting twelve provider scenarios with the race detector verified a single Check and comparison through mismatched retries. Restore verified 28 tables and two reports in 157 ms. Provider traffic stayed in memory.
 - BLOCKED • Hosted VMs, identity and GitHub App verification, staging and production. NOT RUN • Local Docker daemon and manual assistive technology checks. Historical flaky runs above remain in the record.
+
+## 2026-12-21 • Team access, evidence and resilience
+Local runs used Ubuntu 26.04 amd64, Go 1.27.5, PostgreSQL 18.7, Node 26.15.1 and Chromium 161.0.8219.4 with sandboxing. GitHub Verify has separate synthetic browser, control, infrastructure and packaging jobs.
+
+| Revision | Result | Reproduction and findings |
+| --- | --- | --- |
+| [d5bfa72](https://github.com/nk10nikhil/BranchMind/actions/runs/50809229237) | VERIFIED | All four remote jobs passed through Check response recovery and private queue metrics. |
+| 32a8844 | VERIFIED | Staged clean source, make test-control web-install web-check. Manifest checks denied foreign users, viewers, missing files, modified bytes and expired records. |
+| 1362ab0 | VERIFIED | node tests/e2e/report.ts. Keyboard focus, forced colors and reduced motion regressions fixed. Eight theme layouts and four additional 200% text layouts passed. |
+| 8e48656 | VERIFIED | make web-check web-build journey. Mocked same-size altered response produced no download, then clean retry opened the correct replay. Removed a duplicate alert in the closed dialog. |
+| [bb84773](https://github.com/nk10nikhil/BranchMind/actions/runs/50813873830) | VERIFIED | make test-control restore upgrade. All four remote jobs passed. TestMembers originally inherited an extra foreign project. A dedicated foreign tenant fixed the isolation assumption. Competing edits, session revocation and denied privilege changes passed. |
+| 0caaf86 | VERIFIED | make typecheck web-check web-build journey. Fixed lost focus after a role change. Verified a second session, confirmation, cancellation and role restoration in Chromium. |
+| [b03b65a](https://github.com/nk10nikhil/BranchMind/actions/runs/50814433162) | VERIFIED | make audit and all four CI jobs. Neither npm audit reported vulnerabilities. Go modules verified and govulncheck found no affected symbols. |
+| aa92a38 | VERIFIED | make web-check web-build journey. Before the fix a revoked tab still showed old history on Refresh. An HTTP 401 now clears the signed-in workspace without reloading. |
+| 0b78a5b | VERIFIED | make test-control restore upgrade. The 011 view owner check failed before 012. Recovered both restricted views, 28 tables and two checksums. |
+| 4c23673 | VERIFIED | Go race tests, three repetitions of 33 synthetic cleanup cases in temporary folders. No existing user evidence was removed. |
+| [b2ecdca](https://github.com/nk10nikhil/BranchMind/actions/runs/50815359997) | VERIFIED | All four jobs plus make profile. Fixed a test identifier collision, used exact accessible names for nested selects and asserted both the original and retry IDs in order. The dashboard retrieves matching results beyond 15 newer runs. |
+| 278ca14 | VERIFIED | make test-control restore upgrade through 013. Task exclusion, retry, tamper quarantine, absence and retention status covered in disposable PostgreSQL. |
+| [22513b0](https://github.com/nk10nikhil/BranchMind/actions/runs/50816035858) | VERIFIED | All four jobs and make release-check passed. Three clean proofs found the difference in 828, 821 and 822 ms, each with 75 transitions, three confirmations and seven reduction probes. Three fresh journeys passed. Restore checked 29 tables and two checksums in 155 ms including verification. All 78 scripted pairs passed with p95 of 192, 335 and 930 ms at 1, 5 and 20 pairs respectively. |
+| 22513b0 | VERIFIED | make demo and CLI export, followed by prove from tests/e2e/export.ts. Eight states, 22 search transitions, 1,001 ms to detection and 2,417 ms total. The fresh export passed on base in 184 ms, failed only the intended assertion on broken in 164 ms and passed on fixed in 213 ms. |
+| 3cdf372 | VERIFIED | Three independent make recovery runs passed. Early attempts missed the child process because the runtime named its main thread node-MainThread. Match executable, working directory, exact arguments and parent instead. A subsequent flaky scratch failure reproduced after Chromium recreated its Default profile. Added an isolated regression and bounded supervisor cleanup. Each repeat recovered exactly one ledger charge. |
+
+The actual VM boundary, live App, public identity, object store, live alert delivery and deployments remain BLOCKED. Manual screen reader and multi-browser validation are NOT RUN. No complete branch coverage measurement or long-term flake rate has been established.
