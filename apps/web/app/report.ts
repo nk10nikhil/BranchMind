@@ -1,3 +1,4 @@
+import { api, unwrap, type Schema } from "./client";
 import { strToU8, zipSync } from "fflate";
 import { z } from "zod";
 const finding = z.object({
@@ -23,7 +24,7 @@ function base64(bytes: Uint8Array) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 4096));
   return btoa(binary);
 }
-export async function downloadReport(report: unknown, id: string) {
+async function downloadReport(report: unknown, id: string) {
   const summary = schema.parse(report);
   const assets = await fetch("/replay.json", { cache: "no-store" });
   if (!assets.ok)
@@ -58,4 +59,54 @@ export async function downloadReport(report: unknown, id: string) {
   link.download = "branchmind-report.html";
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+
+// Verify the exact response bytes before interpreting JSON or creating a file.
+export async function verifiedDownload(
+  run: Schema["Run"],
+  header: { "X-Organization-ID": string },
+) {
+  const params = { header, path: { id: run.id } };
+  const manifest = unwrap(await api.GET("/v1/runs/{id}/manifest", { params }));
+  function mismatch(): never {
+    throw Error(
+      "Evidence verification failed. Refresh the run before downloading again.",
+    );
+  }
+  if (
+    manifest.version !== 1 ||
+    manifest.runId !== run.id ||
+    manifest.projectId !== run.projectId ||
+    manifest.configDigest !== run.configDigest ||
+    !run.reportId ||
+    manifest.reportId !== run.reportId ||
+    manifest.contentType !== "application/json" ||
+    manifest.bytes < 1 ||
+    manifest.bytes > 2097152
+  )
+    mismatch();
+  const result = await api.GET("/v1/runs/{id}/report", {
+    params,
+    parseAs: "arrayBuffer",
+  });
+  const bytes = unwrap(result);
+  if (
+    bytes.byteLength !== manifest.bytes ||
+    result.response.headers.get("content-type")?.split(";")[0] !==
+      manifest.contentType
+  )
+    mismatch();
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const encoded = Array.from(digest, (value) =>
+    value.toString(16).padStart(2, "0"),
+  ).join("");
+  if (
+    encoded !== manifest.sha256 ||
+    !(Date.parse(manifest.expiresAt) > Date.now())
+  )
+    mismatch();
+  await downloadReport(
+    JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
+    run.reportId,
+  );
 }

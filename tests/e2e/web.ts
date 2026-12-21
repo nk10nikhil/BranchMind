@@ -224,6 +224,30 @@ try {
       }
       await completeTimeline();
       await page.unroute(pattern);
+      if (a === "alice") {
+        let downloads = 0;
+        const seen = () => {
+          downloads++;
+        };
+        page.on("download", seen);
+        await page.route(
+          "**/v1/runs/*/report",
+          async (route) => {
+            const response = await route.fetch({ maxRedirects: 0 });
+            const body = await response.body();
+            const modified = body.toString().replace("city-101", "city-999");
+            assert.notEqual(modified, body.toString());
+            await route.fulfill({ response, body: modified });
+          },
+          { times: 1 },
+        );
+        await click("Download replay");
+        await page
+          .getByText("Evidence verification failed.", { exact: false })
+          .waitFor();
+        assert.equal(downloads, 0);
+        page.off("download", seen);
+      }
       const [download] = await Promise.all([
         page.waitForEvent("download"),
         click("Download replay"),

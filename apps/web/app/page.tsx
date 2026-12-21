@@ -2,7 +2,7 @@
 import { useCallback, useMemo, useEffect, useRef, useState } from "react";
 import { api, reason, unwrap, write, type Schema, type User } from "./client";
 import { Review } from "./review";
-import { downloadReport } from "./report";
+import { verifiedDownload } from "./report";
 type Workspace = {
   org: Schema["Organization"];
   name: string;
@@ -640,14 +640,7 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
                   type="button"
                   disabled={posting}
                   onClick={() =>
-                    perform(async () => {
-                      const report = unwrap(
-                        await api.GET("/v1/runs/{id}/report", {
-                          params: { header, path: { id: current.id } },
-                        }),
-                      );
-                      await downloadReport(report, current.reportId ?? "");
-                    })
+                    perform(() => verifiedDownload(current, header))
                   }
                 >
                   Download replay
@@ -729,7 +722,7 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
                     ? "Replay this finding?"
                     : "Commands"}
         </h2>
-        {error && <p role="alert">{error}</p>}
+        {modal && error && <p role="alert">{error}</p>}
         {modal === "commands" ? (
           <div className="tools">
             {controls}

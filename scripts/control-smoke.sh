@@ -25,7 +25,11 @@ for _ in $(seq 1 95); do
   esac
 done
 jq -e '.status=="completed" and .verdict=="blocking" and (.reportId|length==36)' <<<"$result"
-call "runs/$run/report" | jq -e '.classification=="confirmed" and .finding.diff.actual.id=="city-101" and .finding.diff.expected.id=="city-202"'
+call "runs/$run/report" > "$tmp/report"
+call "runs/$run/manifest" | jq -e --argjson run "$result" --arg sha "$(sha256sum "$tmp/report" | cut -d" " -f1)" --argjson size "$(wc -c < "$tmp/report")" '
+  .version==1 and .runId==$run.id and .projectId==$run.projectId and .configDigest==$run.configDigest and
+  .reportId==$run.reportId and .bytes==$size and .sha256==$sha'
+jq -e '.classification=="confirmed" and .finding.diff.actual.id=="city-101" and .finding.diff.expected.id=="city-202"' "$tmp/report"
 call "runs/$run/events" | jq -e '[.items[].status] == ["queued","preparing","exploring","confirming","finalizing","completed"]'
 call local/session -X DELETE
 echo "$result"
