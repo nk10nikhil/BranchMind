@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -152,6 +153,21 @@ func replayFrom(l scheduler.Lease) (replayPlan, error) {
 	return plan, nil
 }
 
+// Chromium can recreate its Default profile after the Playwright process
+// has exited, while it handles the closed control pipe. On abnormal exit
+// allow for these late writes and check again with a bounded backoff.
+func removeScratch(path string, interrupted bool) error {
+	err := os.RemoveAll(path)
+	if !interrupted && err == nil {
+		return nil
+	}
+	for _, delay := range []time.Duration{50, 150, 350, 700} {
+		time.Sleep(delay * time.Millisecond)
+		err = os.RemoveAll(path)
+	}
+	return err
+}
+
 func Execute(parent context.Context, q scheduler.Queue, l scheduler.Lease) error {
 	ctx, cancel := context.WithDeadline(parent, l.Deadline)
 	defer cancel()
@@ -169,7 +185,20 @@ func Execute(parent context.Context, q scheduler.Queue, l scheduler.Lease) error
 	if err != nil || len(job) > 4095 {
 		return errors.New("invalid local worker input")
 	}
+	// A killed worker cannot run Playwright teardown. The coordinator owns
+	// the private scratch directory until the worker has been reaped.
+	scratch, err := os.MkdirTemp("", "bm-browser-")
+	if err != nil {
+		return errors.New("browser scratch unavailable")
+	}
+	interrupted := true
+	defer func() {
+		if err := removeScratch(scratch, interrupted); err != nil {
+			slog.Error("browser scratch cleanup failed")
+		}
+	}()
 	cmd := command(ctx)
+	cmd.Env = append(cmd.Env, "TMPDIR="+scratch)
 	cmd.Stdin = bytes.NewReader(append(job, '\n'))
 	var out limited
 	cmd.Stdout = &out
@@ -189,6 +218,7 @@ func Execute(parent context.Context, q scheduler.Queue, l scheduler.Lease) error
 			if err != nil {
 				return err
 			}
+			interrupted = false
 			var result wire
 			dec := json.NewDecoder(&out.Buffer)
 			dec.DisallowUnknownFields()

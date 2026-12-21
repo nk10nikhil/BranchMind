@@ -50,7 +50,7 @@ trees and reports stay in the source checkout.
    clusters. Verify local source provenance and run the native image input checks.
 5. Run `make journey` three times. Each run starts new services and a fresh
    database, checks the browser workflow and exercises the API smoke path.
-6. Run the paired browser load tiers, clean the clone's TypeScript caches
+6. Run the worker interruption drill, paired browser load tiers, clean the clone's TypeScript caches
    and check the revision and Git status in both directories again.
 
 The first failure stops the run and identifies its stage. Review the log, fix
@@ -73,3 +73,9 @@ The command keeps reports, screenshots, database data, environment files,
 dependencies, toolchains, public assets and the rest of the Next.js build.
 Recreate the caches with `make web-check web-build` after web installation.
 Run `tests/security/clean.sh` for disposable cleanup regression tests.
+
+## Worker interruption drill
+
+The runner also calls `make recovery` before load testing. Use Linux with procps (ps and pgrep), procfs, PostgreSQL 18, the Go toolchain, jq and the installed sandboxed Chromium browser. The drill creates an isolated database with a single synthetic job. It verifies the coordinator's own child PID, executable, command, private working directory and browser child before stopping just that test worker. The harness stops and restarts the test coordinator, waits for database lease expiry and requires a successful second attempt, one charged ledger entry, one report, one finding and one completion notification. It checks for a lingering browser and scratch directory. It never shortens a lease.
+
+This covers a killed local worker and restart of its supervising coordinator after the interruption. A simultaneous host crash, remote storage interruption or a compromised process requires separate isolation and recovery controls. On abnormal worker exit the coordinator repeats temporary directory cleanup over a bounded 1.25-second window to handle late Chromium profile writes. Later writes or the loss of the supervisor may leave orphan files.

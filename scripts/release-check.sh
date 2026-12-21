@@ -31,7 +31,7 @@ fi
 # Never discover a missing tool in the caller's installed npm dependencies.
 local_modules="$root/node_modules/.bin:"
 export PATH="${PATH//"$local_modules"/}"
-for tool in git node npm make go gofmt gcc jq curl timeout terraform initdb pg_ctl pg_dump pg_restore psql; do
+for tool in git node npm make go gofmt gcc jq curl timeout terraform initdb pg_ctl pg_dump pg_restore psql pgrep ps; do
   command -v "$tool" >/dev/null || { echo "Missing $tool. See docs/operations/release-check.md." >&2; exit 2; }
 done
 require_clean() {
@@ -86,6 +86,7 @@ run 'image inputs and native builds' scripts/images-check.sh
 for n in 1 2 3; do
   run "journey $n/3" make -j1 journey
 done
+run recovery make -j1 recovery
 run load-test make -j1 load-test
 run clean make -j1 clean
 stage='checkout integrity'

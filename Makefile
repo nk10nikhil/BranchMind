@@ -101,3 +101,6 @@ audit:
 	npm audit --audit-level=high
 	npm --prefix apps/web audit --audit-level=high
 	cd services/control && go mod verify && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+.PHONY: recovery
+recovery:
+	scripts/control-cluster.sh scripts/recovery.sh

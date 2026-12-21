@@ -114,3 +114,34 @@ func TestConfirmedFinding(t *testing.T) {
 		}
 	}
 }
+
+func TestInterruptedScratch(t *testing.T) {
+	parent := t.TempDir()
+	scratch, err := os.MkdirTemp(parent, "bm-browser-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- removeScratch(scratch, true) }()
+	// Simulate Chromium writing a late profile after its driver disappears.
+	deadline := time.After(500 * time.Millisecond)
+	for {
+		if _, err := os.Lstat(scratch); os.IsNotExist(err) {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("initial cleanup did not run")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	if err = os.MkdirAll(scratch+"/profile/Default", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Lstat(scratch); !os.IsNotExist(err) {
+		t.Fatal("late profile survived cleanup")
+	}
+}
