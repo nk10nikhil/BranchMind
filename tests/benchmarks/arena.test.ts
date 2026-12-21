@@ -114,3 +114,37 @@ test("cancellation and malformed settings stop before launch", async () => {
   await assert.rejects(runArena(undefined, []), /Invalid/);
   await assert.rejects(runArena(undefined, ["priority"], Infinity), /Invalid/);
 });
+
+test("disabled and hidden controls lose focus before semantic checkpoints", async () => {
+  const browser = await chromium.launch({ chromiumSandbox: true });
+  try {
+    for (const [family, name] of [
+      ["dropdown", "Route"],
+      ["datepicker", "Choose date"],
+      ["wizard", "Continue"],
+      ["cart", "Add one"],
+      ["offline", "Queue draft"],
+    ] as const) {
+      const { base, candidate } = await replayComponent(
+        browser,
+        family,
+        "benign",
+        [{ kind: "click", role: "button", name }],
+      );
+      assert.equal(base[1]?.state.active, null, family);
+      assert.equal(candidate[1]?.state.active, null, family);
+      assert.deepEqual(base, candidate, family);
+    }
+    const broken = await replayComponent(browser, "dialog", "broken", [
+      { kind: "click", role: "button", name: "Edit details" },
+      { kind: "click", role: "button", name: "Dismiss" },
+    ]);
+    for (const side of [broken.base, broken.candidate])
+      assert.equal(side[1]?.state.active, "Dismiss");
+    assert.equal(broken.base[2]?.state.active, "Edit details");
+    assert.equal(broken.candidate[2]?.state.active, null);
+    assert.equal(broken.candidate[2]?.state.selection?.id, "lost-focus");
+  } finally {
+    await browser.close();
+  }
+});

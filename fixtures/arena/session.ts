@@ -52,9 +52,18 @@ class ComponentSession extends Session {
           .waitFor({ state: "attached" });
       }
     }
-    // Handlers set busy synchronously before fetch, and clear it only after
-    // receipt acknowledgement. A click that only opens a panel has no fetch.
-    await this.page.locator("html[data-busy]").waitFor({ state: "detached" });
+    // The handler may finish before Chromium moves focus off a newly disabled
+    // or hidden control. Observe the browser's actual focus after that move.
+    // The same bounded barrier waits for any in-flight receipt acknowledgement.
+    const settled = await this.page.waitForFunction(() => {
+      const active = document.activeElement;
+      return (
+        !document.documentElement.hasAttribute("data-busy") &&
+        !active?.matches(":disabled") &&
+        !active?.closest("[hidden]")
+      );
+    });
+    await settled.dispose();
     const frame = await super.frame(action);
     if (this.reconnect) frame.events.unshift(action ? "online" : "offline");
     return frame;
