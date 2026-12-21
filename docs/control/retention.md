@@ -1,6 +1,6 @@
 # Local evidence expiration
 
-The local API stops serving records when the database expiry passes. Migration 002 sets seven days by default. The [cleanup primitive](../../services/control/internal/local/retention.go) operates on a single synthetic report. There is no automatic deletion schedule or general workspace cleanup command in this primitive.
+The local API stops serving records when the database expiry passes. Migration 002 sets seven days by default. The [cleanup primitive](../../services/control/internal/local/retention.go) operates on a single synthetic report. Migration 013 and the coordinator add an opt-in schedule for synthetic worker evidence.
 
 ## Coordinator contract
 
@@ -10,7 +10,15 @@ The local API stops serving records when the database expiry passes. Migration 0
 4. Record the returned file count even on error. Unlinking is irreversible. Cleanup removes derived files first, JSON last, then the empty directory. An interrupted task can retry the same immutable record. An absent directory returns zero and no error. A missing JSON with surviving sidecars requires investigation. Do not log paths, hashes or report contents.
 5. On policy or integrity errors stop and reconcile in a protected environment. For an I/O failure, verify ownership and storage health before bounded retries. Preserve the claim and journal until cleanup is confirmed. Logical access expiry must continue even if physical deletion fails.
 
-The original local worker creates JSON, HTML and JUnit while the reports table records only JSON integrity. Untracked sidecars intentionally block cleanup. Use a JSON-only worker store or record every fingerprint at trusted publication before enabling a coordinator. CLI evidence and downloaded copies remain independently owned. PostgreSQL metadata, findings, backups, legal holds, remote storage and the proposed 30-day metadata policy require separate lifecycle controls.
+## Enrollment and limits
+
+New worker jobs persist JSON alone. The dashboard builds a replay after verifying the report against its manifest. Publishing the JSON checksum and creating a deletion task happen in the same transaction as the completed run. CLI demos still write JSON, HTML and JUnit with no enrollment. Pre-013 reports remain unmanaged. Never enroll existing report folders based on their names.
+
+With an unprivileged, trusted synthetic workspace, use `BM_LOCAL_EXPIRY=1 make control` to enable irreversible file removal after seven days. The default is off. Every minute the local coordinator processes at most eight rows. It locks one expired task with SKIP LOCKED, skips unfinished replays and checks database time against both expiry and retry availability. It keeps the task locked during the bounded local file operation. Never point this adapter at shared or remote storage. Errors stop the current batch. Storage I/O failures have at most three attempts with jitter. Policy and integrity failures quarantine the task immediately. Completion records the terminal state, timestamp and attempt count. Interruption between unlink and commit is recoverable on the next attempt.
+
+Owners and admins can open Report retention or GET `/v1/organizations/{id}/retention` to inspect active managed reports, expired pending work, removed files, quarantine and legacy counts. Quarantine prevents automatic retries. Inspect the private report and stored metadata separately. Preserve unexpected contents and obtain authorization before remediation. No force-delete action is provided.
+
+The local database disappears when the dev process stops. Its cleanup schedule cannot survive that reset, and files can outlive their records. Physical deletion of orphan files, exported copies, findings, backups, legal holds, hosted storage and 30-day metadata retention need separate lifecycle controls. Logical report expiry remains independent of cleanup.
 
 ## Verify without real data
 
@@ -23,3 +31,5 @@ go test -race -count=3 ./internal/local -run 'ExpireReport|Expiration'
 ```
 
 These tests use Go temporary directories, synthetic contents and injected permission errors before and after unlink. They exercise validation, cancellation, private storage, interrupted cleanup and idempotent retries. No existing report directory or database is needed.
+
+Run `make test-control` for the database-backed sweep in a fresh temporary directory, including a locked task, tampered file, unavailable root, retry and idempotent completion.

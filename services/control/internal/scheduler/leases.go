@@ -124,10 +124,11 @@ type Finding struct {
 }
 
 type Report struct {
-	Finding *Finding
-	ID      string
-	Sum     [32]byte
-	Size    int
+	ManagedJSON bool
+	Finding     *Finding
+	ID          string
+	Sum         [32]byte
+	Size        int
 }
 
 func (q Queue) Publish(ctx context.Context, l Lease, verdict string, units int, report Report) error {
@@ -152,6 +153,11 @@ func (q Queue) Publish(ctx context.Context, l Lease, verdict string, units int, 
 		}
 		if report.ID != "" {
 			if _, err = tx.Exec(ctx, "INSERT INTO reports(org_id,run_id,attempt,report_id,sha256,bytes) VALUES($1,$2,$3,$4,$5,$6)", l.OrgID, l.RunID, l.Attempt, report.ID, report.Sum[:], report.Size); err != nil {
+				return err
+			}
+		}
+		if report.ManagedJSON {
+			if _, err = tx.Exec(ctx, "INSERT INTO deletion_tasks(org_id,run_id) VALUES($1,$2)", l.OrgID, l.RunID); err != nil {
 				return err
 			}
 		}

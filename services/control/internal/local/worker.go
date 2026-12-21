@@ -208,7 +208,7 @@ func Execute(parent context.Context, q scheduler.Queue, l scheduler.Lease) error
 			}
 			verdict := "incomplete"
 			expected := "incomplete"
-			report := scheduler.Report{ID: result.ReportID, Sum: sha256.Sum256(data), Size: len(data)}
+			report := scheduler.Report{ManagedJSON: true, ID: result.ReportID, Sum: sha256.Sum256(data), Size: len(data)}
 			switch r.Classification {
 			case "confirmed":
 				report.Finding, err = confirmedFinding(data)

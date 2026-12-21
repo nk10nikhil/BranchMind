@@ -46,6 +46,36 @@ func run() error {
 	default:
 		return errors.New("BM_QUEUE_METRICS must be 0 or 1")
 	}
+	switch os.Getenv("BM_LOCAL_EXPIRY") {
+	case "", "0":
+	case "1":
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			ticker := time.NewTicker(time.Minute)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					for range 8 {
+						err := local.SweepOne(ctx, p)
+						if errors.Is(err, pgx.ErrNoRows) {
+							break
+						}
+						if err != nil && ctx.Err() == nil {
+							slog.Warn("local expiry deferred or quarantined")
+							break
+						}
+					}
+				}
+			}
+		}()
+		defer func() { <-done }()
+	default:
+		return errors.New("BM_LOCAL_EXPIRY must be 0 or 1")
+	}
 	q := scheduler.Queue{Pool: p}
 	stopped := make(chan struct{})
 	go func() {

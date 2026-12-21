@@ -47,6 +47,7 @@ async function main() {
           ),
         )
       : await demo(undefined, "broken", config),
+    "worker",
   );
   const units = Math.ceil((performance.now() - start) / 1000);
   if (units > budget) throw Error("Deadline exceeded");

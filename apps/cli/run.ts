@@ -51,15 +51,20 @@ export async function evidenceRoot() {
     throw Error("Unexpected evidence directory");
   return path;
 }
-export async function save(report: Report) {
+export async function save(
+  report: Report,
+  output: "bundle" | "worker" = "bundle",
+) {
   const id = randomUUID();
   const path = resolve(await evidenceRoot(), id);
   await mkdir(path, { mode: 0o700 });
   const put = (file: string, body: string) =>
     writeFile(resolve(path, file), body, { mode: 0o600, flag: "wx" });
   await put("run.json", JSON.stringify(report));
-  await put("junit.xml", junit(report));
-  await put("report.html", await render(report, id));
+  if (output === "bundle") {
+    await put("junit.xml", junit(report));
+    await put("report.html", await render(report, id));
+  }
   return { id, path, report };
 }
 export async function load(id: string) {
