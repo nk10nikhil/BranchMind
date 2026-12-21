@@ -41,7 +41,7 @@ dev:
 benchmark:
 	node apps/cli/main.ts benchmark
 test-security:
-	node --test tests/integration/isolation.ts workers/browser/isolation.test.ts
+	node --test tests/integration/isolation.ts workers/browser/isolation.test.ts workers/browser/launcher.test.ts
 .PHONY: test-infra
 verify: test-security
 test-infra:
