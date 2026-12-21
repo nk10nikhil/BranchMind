@@ -14,10 +14,10 @@ import (
 // Include work waiting for a slot in queue age, exclude delayed retries.
 const snapshotSQL = `
 WITH open AS (
- SELECT available_at, attempt, lease_until, deadline,
+ SELECT available_at, attempt, lease_until, deadline, f.run_id IS NOT NULL AS retired,
     attempt IS NULL AND fence < 3 AND available_at <= statement_timestamp()
-       AND deadline > statement_timestamp() AS ready
- FROM jobs WHERE NOT done
+       AND deadline > statement_timestamp() AND f.run_id IS NULL AS ready
+ FROM jobs j LEFT JOIN retired_fixture_runs f USING(org_id,run_id) WHERE NOT j.done
 )
 SELECT count(*) FILTER (WHERE ready),
        coalesce(floor(extract(epoch FROM statement_timestamp() -
@@ -25,12 +25,13 @@ SELECT count(*) FILTER (WHERE ready),
        count(*) FILTER (WHERE attempt IS NOT NULL AND lease_until > statement_timestamp()),
        count(*) FILTER (WHERE lease_until <= statement_timestamp() OR deadline <= statement_timestamp()),
        (SELECT count(*) FROM outbox WHERE delivered_at IS NULL),
-       (SELECT count(*) FROM github_outbox WHERE state = 'pending')
+       (SELECT count(*) FROM github_outbox WHERE state = 'pending'),
+       count(*) FILTER (WHERE retired)
 FROM open`
 
 type snapshot struct {
-	ready, oldest, active, expired, messages, checks int64
-	busy, limit                                      int32
+	ready, oldest, active, expired, messages, checks, retired int64
+	busy, limit                                               int32
 }
 
 type reader interface {
@@ -38,7 +39,7 @@ type reader interface {
 }
 
 func (s *snapshot) read(ctx context.Context, db reader) error {
-	return db.QueryRow(ctx, snapshotSQL).Scan(&s.ready, &s.oldest, &s.active, &s.expired, &s.messages, &s.checks)
+	return db.QueryRow(ctx, snapshotSQL).Scan(&s.ready, &s.oldest, &s.active, &s.expired, &s.messages, &s.checks, &s.retired)
 }
 
 func collect(ctx context.Context, p *pgxpool.Pool) (snapshot, error) {
@@ -61,6 +62,7 @@ func (s snapshot) render() string {
 		{"queue_recovery_jobs", "Unfinished jobs due for deadline or lease recovery.", s.expired},
 		{"outbox_pending_messages", "Run events awaiting delivery.", s.messages},
 		{"github_pending_deliveries", "Pending GitHub deliveries including scheduled retries.", s.checks},
+		{"github_retired_jobs", "Unfinished service comparisons pending cancellation.", s.retired},
 		{"coordinator_pool_acquired", "PostgreSQL connections in use before collection.", int64(s.busy)},
 		{"coordinator_pool_limit", "Coordinator PostgreSQL connection limit.", int64(s.limit)},
 	} {

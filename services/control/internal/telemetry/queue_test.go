@@ -105,6 +105,25 @@ func TestPrivateQueue(t *testing.T) {
 		t.Fatalf("incorrect queue metrics before %+v after %+v", before, after)
 	}
 
+	// A terminal delivery may still have a queued job before the next
+	// cancellation sweep. It should never inflate the ready count.
+	if _, err = tx.Exec(ctx, `
+ RESET ROLE;
+ INSERT INTO github_comparisons(org_id,project_id,delivery_id,run_id,base_deployment,head_deployment,base_digest,head_digest,service_owned)
+ SELECT w.org_id,w.project_id,w.delivery_id,r.id,gen_random_uuid(),gen_random_uuid(),
+  'sha256:'||repeat('a',64),'sha256:'||repeat('b',64),true
+ FROM webhook_receipts w JOIN runs r USING(org_id,project_id)
+ JOIN jobs j ON (r.org_id,r.id)=(j.org_id,j.run_id)
+ WHERE w.installation_id=922 AND r.seed=1 AND NOT j.done AND r.config_digest=repeat('0',64);
+ UPDATE github_outbox g SET state='dead' FROM webhook_receipts w
+ WHERE (g.org_id,g.delivery_id)=(w.org_id,w.delivery_id) AND w.installation_id=922;
+ SET LOCAL ROLE bm_scheduler`); err != nil {
+		t.Fatal(err)
+	}
+	var retired snapshot
+	if err = retired.read(ctx, tx); err != nil || retired.retired != before.retired+1 || retired.ready != after.ready-1 || retired.checks != before.checks {
+		t.Fatalf("retirement accounting %+v, %v", retired, err)
+	}
 	s, err := Listen(ctx, p)
 	if err != nil {
 		t.Fatal(err)
@@ -131,8 +150,8 @@ func TestPrivateQueue(t *testing.T) {
 		t.Fatal("scrape failed", r.StatusCode, err)
 	}
 	before.limit = p.Stat().MaxConns()
-	if string(b) != before.render() || strings.ContainsAny(string(b), "{}") || strings.Count(string(b), "# TYPE ") != 8 {
-		t.Fatalf("expected eight unlabelled gauges, got %q", b)
+	if string(b) != before.render() || strings.ContainsAny(string(b), "{}") || strings.Count(string(b), "# TYPE ") != 9 {
+		t.Fatalf("expected nine unlabelled gauges, got %q", b)
 	}
 	// The transaction is rolled back on exit. Deliberately hold a synthetic
 	// migration lock to check the scrape budget and rule out stale healthy data.

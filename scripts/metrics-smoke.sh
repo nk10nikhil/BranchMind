@@ -14,7 +14,7 @@ done
 socket="$(jq -er 'select(.msg=="private queue metrics ready")|.socket' "$PGHOST/log")"
 [[ -S "$socket" && -O "$socket" && "$socket" == /tmp/bm-metrics-*/metrics.sock ]]
 curl --disable --fail --silent --show-error --max-time 3 --noproxy '*' --unix-socket "$socket" http://localhost/metrics > "$PGHOST/snapshot"
-test "$(grep -c '^branchmind_[a-z_]* [0-9]*$' "$PGHOST/snapshot")" -eq 8
+test "$(grep -c '^branchmind_[a-z_]* [0-9]*$' "$PGHOST/snapshot")" -eq 9
 kill -TERM "$pid"
 wait "$pid"
 trap - EXIT
