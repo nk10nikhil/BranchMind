@@ -41,12 +41,16 @@ started=true
 printf '*:5432:branchmind_local:bm_migrate:%s\n' "$(< "$BM_CLUSTER/migration")" > "$PGPASSFILE"
 api="$(openssl rand -hex 32)"
 scheduler="$(openssl rand -hex 32)"
-API_DB_PASSWORD="$api" SCHEDULER_DB_PASSWORD="$scheduler" psql -Xq -v ON_ERROR_STOP=1 -U bm_migrate <<'SQL'
-\getenv api_password API_DB_PASSWORD
-\getenv scheduler_password SCHEDULER_DB_PASSWORD
+# Older runner clients lack the getenv meta-command. Feed only locally
+# generated hex via stdin so secrets never appear in the process arguments.
+[[ "$api" =~ ^[a-f0-9]{64}$ && "$scheduler" =~ ^[a-f0-9]{64}$ ]]
+{
+  printf '\\set api_password %s\n\\set scheduler_password %s\n' "$api" "$scheduler"
+  cat <<'SQL'
 CREATE ROLE bm_api LOGIN NOINHERIT PASSWORD :'api_password';
 CREATE ROLE bm_scheduler LOGIN NOINHERIT PASSWORD :'scheduler_password';
 SQL
+} | psql -Xq -v ON_ERROR_STOP=1 -U bm_migrate
 (cd services/control && go run ./cmd/migrate)
 psql -Xq -v ON_ERROR_STOP=1 -U bm_migrate -f db/seeds/local.sql
 printf '*:5432:branchmind_local:bm_api:%s\n*:5432:branchmind_local:bm_scheduler:%s\n' "$api" "$scheduler" > "$PGPASSFILE"
