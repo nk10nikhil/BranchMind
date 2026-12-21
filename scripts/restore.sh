@@ -40,6 +40,14 @@ BEGIN
      AND viewowner='bm_member_directory') <> 2 THEN
    RAISE EXCEPTION 'Incorrect member directory owner';
  END IF;
+ IF NOT EXISTS (SELECT FROM pg_proc p JOIN pg_roles r ON p.proowner=r.oid
+     WHERE p.oid='public.queue_github_fixture'::regproc AND p.prosecdef
+     AND r.rolname='bm_github_admission' AND NOT r.rolcanlogin
+     AND NOT r.rolsuper AND NOT r.rolbypassrls
+     AND NOT has_function_privilege('bm_api',p.oid,'EXECUTE')
+     AND has_function_privilege('bm_scheduler',p.oid,'EXECUTE')) THEN
+   RAISE EXCEPTION 'Incorrect fixture admission owner or grants';
+ END IF;
 END $$;
 SELECT id AS atlas FROM organizations WHERE name='Atlas' \gset
 SELECT id AS alice FROM users WHERE name='alice' \gset

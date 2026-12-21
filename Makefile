@@ -104,3 +104,6 @@ audit:
 .PHONY: recovery
 recovery:
 	scripts/control-cluster.sh scripts/recovery.sh
+.PHONY: github-journey
+github-journey:
+	scripts/github-journey.sh
