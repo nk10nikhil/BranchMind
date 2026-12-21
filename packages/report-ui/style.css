@@ -42,11 +42,12 @@ body {
   background: var(--bg);
   color: var(--ink);
   font:
-    14px/1.5 Inter,
+    0.875rem/1.5 Inter,
     -apple-system,
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 header,
@@ -65,14 +66,16 @@ header,
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
 }
 header {
-  height: 66px;
+  min-height: 66px;
+  padding-block: 8px;
   background: var(--paper);
   border-bottom: 1px solid var(--line);
 }
 .brand {
-  font-size: 18px;
+  font-size: 1.125rem;
   letter-spacing: -0.7px;
   font-weight: 700;
   gap: 9px;
@@ -97,13 +100,13 @@ input,
   border-radius: 7px;
   background: var(--paper);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 550;
   padding: 8px 13px;
   cursor: pointer;
   text-decoration: none;
-  transition: transform 0.12s;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 button:hover,
 select:hover {
@@ -116,13 +119,14 @@ select:hover {
   color: white;
 }
 #play {
-  width: 66px;
+  min-width: 66px;
 }
 .primary:hover,
 #play:hover {
   background: #4931c2;
 }
-button:disabled {
+button:disabled,
+button[aria-disabled="true"] {
   cursor: default;
   color: var(--muted);
   background: var(--soft);
@@ -136,7 +140,7 @@ code,
 #step,
 .revision,
 output {
-  font: 12px/1.6 var(--mono);
+  font: 0.75rem/1.6 var(--mono);
 }
 kbd {
   background: var(--soft);
@@ -158,11 +162,21 @@ p {
 }
 h1 {
   letter-spacing: -1.2px;
-  font-size: clamp(24px, 2.4vw, 36px);
+  font-size: 1.5rem;
   line-height: 1.2;
 }
+@media (min-width: 1100px) {
+  h1 {
+    font-size: 1.875rem;
+  }
+}
+@media (min-width: 1500px) {
+  h1 {
+    font-size: 2.25rem;
+  }
+}
 h2 {
-  font-size: 16px;
+  font-size: 1rem;
   letter-spacing: -0.35px;
 }
 h3,
@@ -170,7 +184,7 @@ h3,
   text-transform: uppercase;
   letter-spacing: 1px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 650;
 }
 p,
@@ -187,7 +201,7 @@ p {
   margin-top: 8px;
 }
 .meta {
-  font-size: 13px;
+  font-size: 0.8125rem;
   gap: 18px;
 }
 .tag {
@@ -220,11 +234,11 @@ dialog {
 }
 .faint,
 .revision {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .panes {
   display: grid;
-  grid-template-columns: 238px minmax(0, 1fr);
+  grid-template-columns: min(14.875rem, 30%) minmax(0, 1fr);
 }
 aside {
   padding: 20px 12px;
@@ -236,6 +250,7 @@ aside h3 {
 #timeline {
   display: grid;
   gap: 3px;
+  grid-template-columns: minmax(0, 1fr);
 }
 #timeline button {
   display: flex;
@@ -243,12 +258,13 @@ aside h3 {
   gap: 10px;
   text-align: left;
   border: 1px solid transparent;
-  font-size: 13px;
+  font-size: 0.8125rem;
   padding: 10px;
 }
 #timeline i {
-  font: 12px var(--mono);
+  font: 0.75rem var(--mono);
   color: var(--muted);
+  flex-shrink: 0;
 }
 #timeline button[aria-current="true"],
 button[aria-pressed="true"] {
@@ -282,7 +298,7 @@ button[aria-pressed="true"] {
 }
 .side {
   font-weight: 650;
-  font-size: 15px;
+  font-size: 0.9375rem;
   color: var(--blue);
 }
 #candidate .side {
@@ -347,8 +363,8 @@ code {
 
 #prev,
 #next {
-  font-size: 21px;
-  line-height: 19px;
+  font-size: 1.3125rem;
+  line-height: 0.95;
 }
 #step {
   margin-left: 7px;
@@ -388,7 +404,8 @@ code {
   padding: 12px 4px;
 }
 #graph button {
-  font: 12px var(--mono);
+  font: 0.75rem var(--mono);
+  white-space: nowrap;
   border-radius: 20px;
   padding: 8px 12px;
 }
@@ -408,7 +425,7 @@ table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 td,
 th {
@@ -421,7 +438,7 @@ input {
   max-width: 100%;
 }
 #limitations {
-  font-size: 13px;
+  font-size: 0.8125rem;
   margin-top: 20px;
 }
 dialog {
@@ -443,7 +460,7 @@ dt {
 dd {
   margin: 3px 0 12px;
   overflow-wrap: anywhere;
-  font: 13px var(--mono);
+  font: 0.8125rem var(--mono);
 }
 #options {
   display: grid;
@@ -499,12 +516,12 @@ dd {
     display: none;
   }
   header {
-    height: 58px;
+    min-height: 58px;
     padding-inline: 12px;
     gap: 6px;
   }
   .brand {
-    font-size: 16px;
+    font-size: 1rem;
   }
   .brand svg {
     width: 24px;
@@ -514,13 +531,13 @@ dd {
   }
   .meta {
     gap: 9px;
-    font-size: 11px;
+    font-size: 0.6875rem;
   }
   button,
   select,
   .primary {
     padding: 8px;
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   main {
     padding: 22px 12px;
@@ -530,7 +547,7 @@ dd {
     gap: 5px;
   }
   .toolbar h2 {
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .lower,
   .split {
@@ -559,7 +576,7 @@ dd {
     gap: 6px;
   }
   #step {
-    font-size: 11px;
+    font-size: 0.6875rem;
     margin-left: 0;
   }
   #jump {
@@ -570,22 +587,30 @@ dd {
   }
   table {
     table-layout: fixed;
-    font-size: 11px;
+    font-size: 0.6875rem;
   }
   .insight {
     padding: 15px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  * {
-    transition: none;
-  }
-}
 aside {
   min-width: 0;
 }
-button:active {
-  transform: translateY(1px);
+@media (prefers-reduced-motion: no-preference) {
+  button {
+    transition: transform 0.12s;
+  }
+  button:active {
+    transform: translateY(1px);
+  }
+}
+@media (forced-colors: active) {
+  #timeline button[aria-current="true"],
+  button[aria-pressed="true"] {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    border-style: dashed;
+  }
 }
 #timeline button {
   position: relative;
@@ -593,12 +618,12 @@ button:active {
 @media (max-width: 1050px) {
   #timeline {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(134px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.375rem), 1fr));
   }
   #timeline button {
     padding: 7px;
     gap: 6px;
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   #graph {
     flex-wrap: wrap;

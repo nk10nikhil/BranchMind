@@ -87,8 +87,8 @@
               ><button type="button" id="showCandidate">Candidate</button>
             </div>
             <div class="split">
-              <section id="base"></section>
-              <section id="candidate"></section>
+              <section id="base" aria-label="Base"></section>
+              <section id="candidate" aria-label="Candidate"></section>
             </div>
             <div class="playback">
               <button type="button" id="prev" aria-label="Previous step">
@@ -144,18 +144,18 @@
       </div>
       <div id="limitations"></div>
     </main>
-    <dialog id="drawer">
+    <dialog id="drawer" aria-labelledby="details-title">
       <form method="dialog">
         <button type="submit" aria-label="Close">Close</button>
       </form>
-      <h2>Run details</h2>
+      <h2 id="details-title">Run details</h2>
       <dl id="metadata"></dl>
     </dialog>
-    <dialog id="palette">
+    <dialog id="palette" aria-labelledby="commands-title">
       <form method="dialog">
         <button type="submit" aria-label="Close commands">Close</button>
       </form>
-      <h2>Commands</h2>
+      <h2 id="commands-title">Commands</h2>
       <div id="options"></div>
     </dialog>
     <div id="notice" class="sr" role="status"></div>

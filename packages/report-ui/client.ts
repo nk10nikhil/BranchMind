@@ -171,8 +171,9 @@ function paint() {
   side("base", pair.base);
   side("candidate", pair.candidate);
   text("step", `Step ${index} / ${end}`);
-  button("prev").disabled = index === 0;
-  button("next").disabled = index === end;
+  // Keep keyboard focus on the control that reached a boundary.
+  button("prev").setAttribute("aria-disabled", String(index === 0));
+  button("next").setAttribute("aria-disabled", String(index === end));
   const timeline = el("timeline");
   Array.from(timeline.children).forEach((b, i) => {
     b.setAttribute("aria-current", String(index === i));
@@ -255,8 +256,12 @@ function toggle(candidate: boolean) {
 button("showBase").onclick = () => toggle(false);
 button("showCandidate").onclick = () => toggle(true);
 toggle(false);
-button("prev").onclick = () => go(index - 1);
-button("next").onclick = () => go(index + 1);
+button("prev").onclick = () => {
+  if (index > 0) go(index - 1);
+};
+button("next").onclick = () => {
+  if (pair && index < pair.base.length - 1) go(index + 1);
+};
 button("play").onclick = play;
 button("jump").onclick = () => go(first);
 select("sequence").onchange = () => {
@@ -365,6 +370,18 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     palette.showModal();
   }
-  if (e.key === "ArrowLeft") go(index - 1);
-  if (e.key === "ArrowRight") go(index + 1);
+  if (
+    !pair ||
+    e.altKey ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.shiftKey ||
+    (e.key !== "ArrowLeft" && e.key !== "ArrowRight")
+  )
+    return;
+  e.preventDefault();
+  go(index + (e.key === "ArrowLeft" ? -1 : 1));
+  const timeline = el("timeline");
+  if (timeline.contains(document.activeElement))
+    timeline.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus();
 });
