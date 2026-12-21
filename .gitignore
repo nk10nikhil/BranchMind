@@ -18,3 +18,7 @@ branchmind-test-*/
 apps/web/public/replay.json
 apps/web/next-env.d.ts
 *.tsbuildinfo
+*.tfvars
+*.tfvars.json
+*.tfbackend
+crash.log

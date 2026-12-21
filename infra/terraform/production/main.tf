@@ -51,3 +51,30 @@ module "isolation" {
   region      = var.target.region
   zones       = var.target.zones
 }
+
+variable "platform" {
+  description = "Omit to plan execution isolation alone. Supplying identifiers adds billable resources even with no tasks."
+  type = object({
+    zones           = list(string)
+    certificate_arn = string
+    alarm_topic_arn = string
+    image_digests   = optional(map(string), {})
+  })
+  default = null
+}
+
+module "platform" {
+  for_each        = var.platform == null ? {} : { private = var.platform }
+  source          = "../modules/platform"
+  environment     = var.target.environment
+  region          = var.target.region
+  account_id      = var.target.account_id
+  zones           = each.value.zones
+  certificate_arn = each.value.certificate_arn
+  alarm_topic_arn = each.value.alarm_topic_arn
+  image_digests   = each.value.image_digests
+}
+
+output "platform_sizing" {
+  value = one([for instance in module.platform : instance.cost_inputs])
+}
