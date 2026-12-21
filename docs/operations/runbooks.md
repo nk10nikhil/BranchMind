@@ -1,0 +1,28 @@
+# Release and incident runbooks
+
+**Local rehearsals only.** No account, domain, activation permissions or production signer is configured. The recovery interface in [canary.ts](../../packages/release/canary.ts) is tested with local doubles. No controller has live credentials. The SRE on call is the proposed incident lead. For security or data incidents, involve the security lead immediately. Assign one communications owner and record times in UTC, impacted scope, last verified digest, incident actions and recovery checks. Keep raw logs and customer data in restricted storage.
+
+## Promotion
+
+1. Require a protected revision, isolated builder and independently verified image signatures and provenance. Record all five immutable digests for API, web, coordinator, migration and worker. [Offline source proof](provenance.md) exercises reproducibility only. Reject a rebuild between stages.
+2. Review the [AWS commissioning gates](aws.md), exact saved plan, cost and rollback target. Require healthy alerts, fresh backups, tested PITR, migration compatibility, all service dependencies, enforced network boundaries, verified VM disposal and an authorized GitHub sandbox check. Keep secrets out of the plan and out of PR jobs.
+3. With separate authority stage the approved images in a private environment. Exercise sign-in and revocation, organization isolation, admission, browser execution, replay download, exported assertion, provider delivery, deletion and restore. Verify DNS, TLS, revision and all digests externally. Keep failed evidence available. Do not promote after a failed or missing check.
+4. With production approval, use an isolated green deployment. Start with authorized synthetic traffic only, then a proposed 5% canary. Observe 15 contiguous complete UTC minutes. Require at least 1,000 requests, 20 terminal jobs, traffic in every minute, all job cohorts reconciled, less than 0.5% HTTP 5xx, newest sample under two minutes old and all seven safety checks passing. A short sample holds promotion. At the end of the window insufficient traffic aborts. A healthy result permits human review only. Revalidate the same artifacts, systems and public workflow after the switch.
+5. Missing or invalid metrics, changed revisions or images, broken TLS, authorization, isolation, data integrity, synthetic outcome, export or cleanup abort immediately. Abort after two consecutive bad minutes or a bad final minute. Bad minutes include errors at or above 0.5%, p95 summary reads at least 300 ms, p95 admission at least 500 ms, progress delay over 3 s, oldest queue over 30 s, or memory or CPU at least 85%. Run `node --test tests/unit/canary.ts` to exercise these policy branches. These are proposed thresholds, not production measurements.
+
+## Stop and recover
+
+On a P1 close admission and stop new launches. Route to a previously verified, compatible release or maintenance if none exists. Fence incompatible jobs and revoke capabilities. Verify public routing, TLS, exact digests, authentication and tenant boundaries before restoring admission. On uncertainty route to maintenance and page the incident lead. Never automatically reverse a schema migration. Resolve the root cause, retain redacted evidence and add a regression test before retrying.
+
+| Trigger | Severity and proposed owner | Action and exit check |
+|---|---|---|
+| Stuck run or oldest queue above 30 s for two minutes | P2 SRE | Check available slots, lease deadlines, retries, per-project caps and database pool. Fence expired workers and let reconciliation reclaim jobs. Verify one terminal result and one usage settlement. |
+| DB CPU above 85%, storage below 20% or free memory below 256 MiB for 15 min | P2 database | Check lock waits, active queries, retention and pool. Throttle admission. Verify alarm recovery and a successful tenant-scoped read before resuming. |
+| Certificate expires within 14 days or TLS probe fails | P2 platform, P1 if invalid | Renew with the approved issuer, verify host, chain and both listener and target health before opening traffic. |
+| GitHub outage, exhausted retry or unexpected Check | P2 integrations | Pause affected dispatch. Reconcile installation, repository, PR head, external delivery ID and existing Check before considering redelivery. Never grant a pass through an outage. Preserve receipts and verify one outcome. |
+| Bad migration or database loss | P1 database | Keep traffic closed. Check transaction and migration ledger before forward correction. Restore to a new isolated target, quarantine outboxes, compare counts, evidence checksums and tenant access. Run `make restore` locally. Validate recovery against proposed 15 min RPO and 2 h RTO in staging. |
+| Credential, session or tenant compromise | P1 security | Disable affected integration and downloads, revoke sessions and exposed authorizations, rotate managed keys, identify affected scopes, restrict logs and audit accesses. Verify old credentials fail before reactivation. |
+| Accidental evidence capture or compromised worker | P1 security | Stop launcher and egress, revoke grants, fence attempts, quarantine evidence, terminate guests, sweep disks and incomplete uploads. Inspect object versions, backups and access logs with authorized responders. Verify containment using synthetic fixtures. |
+| Unexpected spend or orphaned guests | P1 platform | Freeze capacity, check billing by service, independent inventory and reservation ledger. Confirm termination before releasing quota. Alert the owner and require new authorization for any budget increase. |
+
+These playbooks require named operators and real alert delivery tests before release. No notification channel or automatic traffic switch has been configured.
