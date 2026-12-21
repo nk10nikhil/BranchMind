@@ -3,10 +3,8 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -14,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/nk10nikhil/BranchMind/services/control/internal/local"
 	"github.com/nk10nikhil/BranchMind/services/control/internal/scheduler"
 	"io"
 	"log/slog"
@@ -148,6 +145,7 @@ func New(db *pgxpool.Pool, origin string, revisions Revisions) (*API, error) {
 	a.handle("GET /v1/findings/{id}/decisions", "evidence", 200, decisions)
 	a.handle("POST /v1/findings/{id}/decisions", "review", 201, decide)
 	a.handle("GET /v1/runs/{id}/report", "evidence", 200, report)
+	a.handle("GET /v1/runs/{id}/manifest", "evidence", 200, manifest)
 	a.handle("GET /v1/runs/{id}/events", "read", 200, events)
 	a.handle("POST /v1/runs/{id}/retry", "execute", 202, a.linked(false))
 	a.handle("POST /v1/findings/{id}/replay", "execute", 202, a.linked(true))
@@ -267,14 +265,8 @@ func (a *API) handle(path, permission string, status int, h handler) {
 			fail(w, err)
 			return
 		}
-		if ref, ok := data.(reportRef); ok {
-			payload, err := local.ReadReport(ref.id)
-			sum := sha256.Sum256(payload)
-			if err != nil || !bytes.Equal(sum[:], ref.sum) {
-				fail(w, problem{410, "evidence_unavailable", "Request a fresh synthetic run."})
-				return
-			}
-			write(w, status, json.RawMessage(payload))
+		if ref, ok := data.(evidenceRef); ok {
+			ref.respond(w, status)
 			return
 		}
 		if batch, ok := data.(eventPage); ok && r.Header.Get("Accept") == "text/event-stream" {
@@ -290,18 +282,4 @@ func (a *API) handle(path, permission string, status int, h handler) {
 		}
 		write(w, status, data)
 	})
-}
-
-type reportRef struct {
-	id  string
-	sum []byte
-}
-
-func report(ctx context.Context, s scope, r *http.Request) (any, error) {
-	var ref reportRef
-	id := r.PathValue("id")
-	if err := s.tx.QueryRow(ctx, "SELECT report_id,sha256 FROM reports WHERE org_id=$1 AND run_id=$2 AND expires_at>now()", s.org, id).Scan(&ref.id, &ref.sum); err != nil {
-		return nil, err
-	}
-	return ref, record(ctx, s, "report.requested", id)
 }

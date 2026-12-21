@@ -969,6 +969,34 @@
           }
         }
       }
+    },
+    "/v1/runs/{id}/manifest": {
+      "get": {
+        "operationId": "getManifest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Manifest"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1205,7 +1233,9 @@
           "budget",
           "status",
           "verdict",
-          "createdAt"
+          "createdAt",
+          "configDigest",
+          "statusUrl"
         ],
         "properties": {
           "id": {
@@ -1277,6 +1307,13 @@
               "retry",
               "replay"
             ]
+          },
+          "configDigest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "statusUrl": {
+            "type": "string"
           }
         }
       },
@@ -1574,6 +1611,60 @@
             }
           }
         ]
+      },
+      "Manifest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "runId",
+          "projectId",
+          "configDigest",
+          "reportId",
+          "bytes",
+          "sha256",
+          "contentType",
+          "expiresAt"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "const": 1
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "configDigest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "reportId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2097152
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "contentType": {
+            "type": "string",
+            "const": "application/json"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       }
     }
   }

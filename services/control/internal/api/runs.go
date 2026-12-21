@@ -29,18 +29,20 @@ type runInput struct {
 	Budget int    `json:"budget"`
 }
 type run struct {
-	ID        string    `json:"id"`
-	Project   string    `json:"projectId"`
-	Status    string    `json:"status"`
-	Verdict   string    `json:"verdict"`
-	Base      string    `json:"baseSha"`
-	Head      string    `json:"headSha"`
-	Seed      int       `json:"seed"`
-	Budget    int       `json:"budget"`
-	Created   time.Time `json:"createdAt"`
-	Report    string    `json:"reportId,omitempty"`
-	Parent    string    `json:"parentRunId,omitempty"`
-	Operation string    `json:"operation,omitempty"`
+	ConfigDigest string    `json:"configDigest"`
+	StatusURL    string    `json:"statusUrl"`
+	ID           string    `json:"id"`
+	Project      string    `json:"projectId"`
+	Status       string    `json:"status"`
+	Verdict      string    `json:"verdict"`
+	Base         string    `json:"baseSha"`
+	Head         string    `json:"headSha"`
+	Seed         int       `json:"seed"`
+	Budget       int       `json:"budget"`
+	Created      time.Time `json:"createdAt"`
+	Report       string    `json:"reportId,omitempty"`
+	Parent       string    `json:"parentRunId,omitempty"`
+	Operation    string    `json:"operation,omitempty"`
 }
 
 func (a *API) createRun(ctx context.Context, s scope, r *http.Request) (any, error) {
@@ -166,14 +168,15 @@ func admit(ctx context.Context, s scope, project, key string, in runInput, src s
 	return map[string]string{"id": id, "configDigest": digest, "statusUrl": "/v1/runs/" + id}, nil
 }
 
-const selectRun = `SELECT r.id,r.project_id,r.status,r.verdict,r.base_sha,r.head_sha,r.seed,r.budget,r.created_at,coalesce(p.report_id,''),coalesce(l.source_run_id::text,''),
+const selectRun = `SELECT r.config_digest,r.id,r.project_id,r.status,r.verdict,r.base_sha,r.head_sha,r.seed,r.budget,r.created_at,coalesce(p.report_id,''),coalesce(l.source_run_id::text,''),
    CASE WHEN l.source_finding_id IS NOT NULL THEN 'replay' WHEN l.source_run_id IS NOT NULL THEN 'retry' ELSE '' END
   FROM runs r LEFT JOIN run_links l ON (l.org_id,l.run_id)=(r.org_id,r.id)
   LEFT JOIN reports p ON p.org_id=r.org_id AND p.run_id=r.id AND p.expires_at>now() `
 
 func (s scope) scanRun(r pgx.Row) (run, error) {
 	var item run
-	err := r.Scan(&item.ID, &item.Project, &item.Status, &item.Verdict, &item.Base, &item.Head, &item.Seed, &item.Budget, &item.Created, &item.Report, &item.Parent, &item.Operation)
+	err := r.Scan(&item.ConfigDigest, &item.ID, &item.Project, &item.Status, &item.Verdict, &item.Base, &item.Head, &item.Seed, &item.Budget, &item.Created, &item.Report, &item.Parent, &item.Operation)
+	item.StatusURL = "/v1/runs/" + item.ID
 	if !authorized(s.role, "evidence") {
 		item.Report = ""
 	}
