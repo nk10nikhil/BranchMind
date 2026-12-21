@@ -94,8 +94,16 @@ try {
           await role.evaluate((e) => e === document.activeElement),
           "Saved role must restore focus",
         );
-        await targetPage.reload();
-        await targetPage.getByLabel("Test identity").waitFor();
+        await targetPage
+          .getByRole("button", { name: "Refresh", exact: true })
+          .click();
+        await targetPage.getByLabel("Test identity").waitFor({ timeout: 5000 });
+        assert.equal(
+          await targetPage
+            .getByRole("heading", { name: "Comparisons" })
+            .count(),
+          0,
+        );
         await page.setViewportSize({ width: 1280, height: 900 });
         await page.screenshot({
           path: ".branchmind/screens/team-1280-dark.png",

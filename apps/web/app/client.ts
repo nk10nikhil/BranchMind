@@ -2,14 +2,19 @@ import createClient from "openapi-fetch";
 import type { paths, components } from "./generated";
 export type Schema = components["schemas"];
 export type User = "alice" | "bob" | "vera" | "erin" | "ruth" | "ada";
+export const expiredSession = "branchmind-session-expired";
 export const api = createClient<paths>({
   baseUrl: "http://127.0.0.1:8080",
   credentials: "include",
   cache: "no-store",
-  fetch: (request) =>
-    fetch(request, {
+  fetch: async (request) => {
+    const response = await fetch(request, {
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(7500)]),
-    }),
+    });
+    if (response.status === 401 && !request.signal.aborted)
+      window.dispatchEvent(new Event(expiredSession));
+    return response;
+  },
 });
 export const write = { "X-BranchMind": "1" } as const;
 export function unwrap<T>(result: {

@@ -1,6 +1,14 @@
 "use client";
 import { useCallback, useMemo, useEffect, useRef, useState } from "react";
-import { api, reason, unwrap, write, type Schema, type User } from "./client";
+import {
+  api,
+  expiredSession,
+  reason,
+  unwrap,
+  write,
+  type Schema,
+  type User,
+} from "./client";
 import { Members } from "./members";
 import { Review } from "./review";
 import { verifiedDownload } from "./report";
@@ -66,6 +74,35 @@ export default function Home() {
   useEffect(() => {
     void open();
   }, [open]);
+  useEffect(() => {
+    if (!workspace) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    function expire() {
+      controller.abort();
+      history.replaceState(null, "", "/");
+      setWorkspace(undefined);
+      setMessage("Your session changed. Sign in again to restore access.");
+    }
+    async function recheck() {
+      if (document.hidden || signal.aborted) return;
+      try {
+        const result = unwrap(await api.GET("/v1/me", { signal }));
+        if (signal.aborted) return;
+        if (result.id !== workspace?.actor) expire();
+        else setMessage("");
+      } catch {
+        if (!signal.aborted)
+          setMessage(
+            "Cannot confirm the current session. Check your connection and return to this tab.",
+          );
+      }
+    }
+    window.addEventListener(expiredSession, expire, { signal });
+    window.addEventListener("focus", recheck, { signal });
+    document.addEventListener("visibilitychange", recheck, { signal });
+    return () => controller.abort();
+  }, [workspace]);
   async function logout() {
     setMessage("");
     try {
