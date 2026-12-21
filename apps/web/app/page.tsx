@@ -11,6 +11,7 @@ import {
 } from "./client";
 import { HistorySearch, historyFilters } from "./history";
 import { Members } from "./members";
+import { PolicyFields, usePolicy } from "./policy";
 import { ProjectEditor } from "./project-editor";
 import { Retention } from "./retention";
 import { Review } from "./review";
@@ -22,6 +23,17 @@ type Workspace = {
   projects: Schema["Project"][];
   revisions: Schema["Revisions"];
 };
+const dialogs = {
+  commands: { title: "Commands" },
+  edit: { title: "Edit project" },
+  members: { title: "Team access" },
+  project: { title: "Add project", submit: "Save project" },
+  policy: { title: "Set run limit", submit: "Save limit" },
+  run: { title: "New comparison", submit: "Start comparison" },
+  cancel: { title: "Cancel this run?", submit: "Confirm cancellation" },
+  retry: { title: "Retry this run?", submit: "Start retry" },
+  replay: { title: "Replay this finding?", submit: "Start replay" },
+} as const satisfies Record<string, { title: string; submit?: string }>;
 const people = {
   alice: "Atlas · Owner",
   bob: "Boreal · Owner",
@@ -287,6 +299,7 @@ function Dashboard({
   const [project, setProject] = useState(
     () => initial.find((p) => p.id === param("project")) ?? initial[0],
   );
+  const policy = usePolicy(org.id, project?.id);
   const [runs, setRuns] = useState<Schema["Run"][]>([]);
   const [usage, setUsage] = useState<Schema["Usage"]>();
   const [audit, setAudit] = useState<Schema["AuditEvent"][]>();
@@ -301,18 +314,11 @@ function Dashboard({
   const [next, setNext] = useState("");
   const [pending, setPending] = useState(true);
   const [error, setError] = useState("");
+  const [submitError, setSubmitError] = useState("");
   const [posting, setPosting] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [modal, setModal] = useState<
-    | "edit"
-    | "members"
-    | "project"
-    | "run"
-    | "commands"
-    | "cancel"
-    | "retry"
-    | "replay"
-  >();
+  const [modal, setModal] = useState<keyof typeof dialogs>();
+  const dialog = modal ? dialogs[modal] : undefined;
   const box = useRef<HTMLDialogElement>(null);
   const key = useRef("");
   const replayID = useRef("");
@@ -336,6 +342,7 @@ function Dashboard({
     setCurrent(undefined);
   }
   function choose(p: Schema["Project"]) {
+    policy.refresh();
     setProject(p);
     update("project", p.id);
     pick("");
@@ -344,6 +351,7 @@ function Dashboard({
     setPending(true);
   }
   useEffect(() => {
+    setSubmitError("");
     if (modal) box.current?.showModal();
     else box.current?.close();
   }, [modal]);
@@ -430,16 +438,31 @@ function Dashboard({
   }, [project, selected, cursor, revision, org.id, header, filters]);
   async function perform(fn: () => Promise<void>) {
     if (posting) return;
+    setSubmitError("");
     setPosting(true);
     setError("");
     try {
       await fn();
       setModal(undefined);
     } catch (e) {
-      setError(reason(e));
+      if (modal) setSubmitError(reason(e));
+      else setError(reason(e));
     } finally {
       setPosting(false);
     }
+  }
+  async function policyChanged() {
+    const latest = await policy.load();
+    if (!latest) throw Error("Select a project first.");
+    const next =
+      modal === "policy"
+        ? "Review your draft before saving."
+        : modal === "run"
+          ? "Review your budget before starting."
+          : "Start a new comparison to use the current policy.";
+    throw Error(
+      `The project policy changed to v${latest.version} (${latest.budgetCap}s). ${next}`,
+    );
   }
   async function submit(data: FormData) {
     if (modal === "project") {
@@ -454,20 +477,31 @@ function Dashboard({
       );
       setProjects([...projects, p]);
       choose(p);
-    } else if (modal === "run" && project) {
-      const receipt = unwrap(
-        await api.POST("/v1/projects/{id}/runs", {
-          params: {
-            header: { ...header, ...write, "Idempotency-Key": key.current },
-            path: { id: project.id },
-          },
-          body: {
-            ...revisions,
-            seed: Number(data.get("seed")),
-            budget: Number(data.get("budget")),
-          },
-        }),
-      );
+    } else if (modal === "policy" && project && policy.value) {
+      const result = await api.POST("/v1/projects/{id}/policy", {
+        params: { header: { ...header, ...write }, path: { id: project.id } },
+        body: {
+          expectedVersion: policy.value.version,
+          budgetCap: Number(data.get("budgetCap")),
+        },
+      });
+      if (result.error?.code === "stale_policy") return policyChanged();
+      policy.update(unwrap(result));
+    } else if (modal === "run" && project && policy.value) {
+      const result = await api.POST("/v1/projects/{id}/runs", {
+        params: {
+          header: { ...header, ...write, "Idempotency-Key": key.current },
+          path: { id: project.id },
+        },
+        body: {
+          ...revisions,
+          policyVersion: policy.value.version,
+          seed: Number(data.get("seed")),
+          budget: Number(data.get("budget")),
+        },
+      });
+      if (result.error?.code === "stale_policy") return policyChanged();
+      const receipt = unwrap(result);
       setCursor("");
       pick(receipt.id);
       refresh();
@@ -476,11 +510,12 @@ function Dashboard({
         header: { ...header, ...write, "Idempotency-Key": key.current },
         path: { id: modal === "retry" ? selected : replayID.current },
       };
-      const receipt = unwrap(
+      const result =
         modal === "retry"
           ? await api.POST("/v1/runs/{id}/retry", { params })
-          : await api.POST("/v1/findings/{id}/replay", { params }),
-      );
+          : await api.POST("/v1/findings/{id}/replay", { params });
+      if (result.error?.code === "stale_policy") return policyChanged();
+      const receipt = unwrap(result);
       setCursor("");
       pick(receipt.id);
       refresh();
@@ -497,10 +532,17 @@ function Dashboard({
     key.current = crypto.randomUUID();
     setModal("run");
   }
+  const retired =
+    current && policy.value && current.policyVersion !== policy.value.version;
   const controls = (
     <>
       {canRun && project && (
-        <button type="button" className="primary" onClick={newRun}>
+        <button
+          type="button"
+          className="primary"
+          onClick={newRun}
+          disabled={!policy.value}
+        >
           + New comparison
         </button>
       )}
@@ -542,8 +584,33 @@ function Dashboard({
         <div>
           <h2>{project?.name ?? "Create a project"}</h2>
           <p>Chromium · Paired response order · Synthetic data</p>
+          {project &&
+            (policy.value ? (
+              <p role="status">
+                Project policy v{policy.value.version} ·{" "}
+                {policy.value.budgetCap}s per run including queue time
+              </p>
+            ) : policy.error ? (
+              <p role="alert">
+                Policy unavailable. {policy.error}{" "}
+                <button type="button" onClick={policy.refresh}>
+                  Retry policy
+                </button>
+              </p>
+            ) : (
+              <p role="status">Loading project policy…</p>
+            ))}
         </div>
         <div className="revs">
+          {canManage && project && (
+            <button
+              type="button"
+              disabled={!policy.value}
+              onClick={() => setModal("policy")}
+            >
+              Set run limit
+            </button>
+          )}
           {canManage && project && (
             <button
               type="button"
@@ -599,7 +666,13 @@ function Dashboard({
             pick("");
           }}
         />
-        <button type="button" onClick={refresh}>
+        <button
+          type="button"
+          onClick={() => {
+            refresh();
+            policy.refresh();
+          }}
+        >
           Refresh
         </button>
       </div>
@@ -691,12 +764,19 @@ function Dashboard({
                   {current.parentRunId.slice(0, 8)}
                 </p>
               )}
+              <p>
+                Run policy v{current.policyVersion}
+                {retired &&
+                  canRun &&
+                  " · Policy retired. Start a new comparison to use the current limit."}
+              </p>
               <p role="status">
                 {current.status} · {current.verdict} · {current.budget}s limit
               </p>
             </div>
             <div className="tools">
               {canRun &&
+                !retired &&
                 ["completed", "cancelled", "timed_out", "failed"].includes(
                   current.status,
                 ) && (
@@ -743,7 +823,7 @@ function Dashboard({
                 key={current.id}
                 org={org}
                 run={current}
-                onReplay={canRun && !posting ? linked : undefined}
+                onReplay={canRun && !retired && !posting ? linked : undefined}
               />
             )}
         </section>
@@ -780,33 +860,21 @@ function Dashboard({
       <dialog
         ref={box}
         aria-labelledby="dialog-title"
-        onCancel={() => setModal(undefined)}
+        onCancel={(e) => {
+          if (posting) e.preventDefault();
+          else setModal(undefined);
+        }}
       >
         <button
           className="close"
+          disabled={posting}
           type="button"
           onClick={() => setModal(undefined)}
         >
           Close
         </button>
-        <h2 id="dialog-title">
-          {modal === "edit"
-            ? "Edit project"
-            : modal === "members"
-              ? "Team access"
-              : modal === "project"
-                ? "Add project"
-                : modal === "run"
-                  ? "New comparison"
-                  : modal === "cancel"
-                    ? "Cancel this run?"
-                    : modal === "retry"
-                      ? "Retry this run?"
-                      : modal === "replay"
-                        ? "Replay this finding?"
-                        : "Commands"}
-        </h2>
-        {modal && error && <p role="alert">{error}</p>}
+        <h2 id="dialog-title">{dialog?.title}</h2>
+        {modal && submitError && <p role="alert">{submitError}</p>}
         {modal === "edit" && project ? (
           <ProjectEditor
             initial={project}
@@ -855,12 +923,16 @@ function Dashboard({
                 </label>
               </>
             )}
-            {modal === "run" && (
+            {modal === "policy" && policy.value && (
+              <PolicyFields policy={policy.value} />
+            )}
+            {modal === "run" && policy.value && (
               <>
                 <p>
                   Compare the bundled base and broken address fixtures on
                   separate loopback ports. Only synthetic inputs are submitted.
-                  Screenshots and raw body capture are off.
+                  Screenshots and raw body capture are off. Policy v
+                  {policy.value.version} allows up to {policy.value.budgetCap}s.
                 </p>
                 <label>
                   Seed
@@ -878,9 +950,9 @@ function Dashboard({
                   <input
                     type="number"
                     name="budget"
-                    defaultValue={90}
+                    defaultValue={Math.min(90, policy.value.budgetCap)}
                     min={1}
-                    max={600}
+                    max={policy.value.budgetCap}
                     required
                   />
                 </label>
@@ -900,19 +972,18 @@ function Dashboard({
                 This stops the selected comparison and fences any late results.
               </p>
             )}
-            <button type="submit" className="primary" disabled={posting}>
-              {posting
-                ? "Saving…"
-                : modal === "run"
-                  ? "Start comparison"
-                  : modal === "cancel"
-                    ? "Confirm cancellation"
-                    : modal === "retry"
-                      ? "Start retry"
-                      : modal === "replay"
-                        ? "Start replay"
-                        : "Save project"}
-            </button>
+            {(modal === "retry" || modal === "replay") && retired ? (
+              <button type="button" className="primary" onClick={newRun}>
+                New comparison
+              </button>
+            ) : (
+              dialog &&
+              "submit" in dialog && (
+                <button type="submit" className="primary" disabled={posting}>
+                  {posting ? "Saving…" : dialog.submit}
+                </button>
+              )
+            )}
           </form>
         )}
       </dialog>

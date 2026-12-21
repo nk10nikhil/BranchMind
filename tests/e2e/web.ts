@@ -56,6 +56,9 @@ try {
         ),
       true,
     );
+    await page.getByText(/Project policy v1 · 600s per run/).waitFor();
+    if (a !== "alice" && a !== "bob")
+      assert.equal(await page.getByText("Set run limit").count(), 0);
     if (a === "alice") {
       const target = await browser.newContext({ serviceWorkers: "block" });
       try {
@@ -325,8 +328,109 @@ try {
         }
         await route.fulfill({ response });
       });
-      await click("+ New comparison");
-      await click("Start comparison");
+      if (a === "bob") {
+        await page.setViewportSize({ width: 360, height: 800 });
+        const delayed = Promise.withResolvers<void>();
+        await page.route(
+          "**/v1/projects/*/policy",
+          async (route) => {
+            await delayed.promise;
+            await route.continue();
+          },
+          { times: 1 },
+        );
+        await click("Refresh");
+        await page.getByText("Loading project policy…").waitFor();
+        await page.keyboard.press("Control+k");
+        const commands = page.getByRole("dialog", { name: "Commands" });
+        await commands.waitFor();
+        try {
+          assert.ok(
+            await commands
+              .getByRole("button", { name: "+ New comparison" })
+              .isDisabled(),
+          );
+        } finally {
+          delayed.resolve();
+        }
+        await page.keyboard.press("Escape");
+        await click("Set run limit");
+        const cap = page.getByLabel("Project limit in seconds");
+        await cap.fill("601");
+        assert.ok(await cap.evaluate((e) => e.matches(":invalid")));
+        await cap.fill("120");
+        const peer = await context.newPage();
+        async function publish(seconds: number) {
+          await peer.goto(page.url());
+          await peer.getByRole("button", { name: "Set run limit" }).click();
+          await peer
+            .getByLabel("Project limit in seconds")
+            .fill(String(seconds));
+          await peer.getByRole("button", { name: "Save limit" }).click();
+          await peer.getByRole("dialog").waitFor({ state: "hidden" });
+        }
+        async function conflict(action: string, endpoint: string) {
+          expectedEditConflict = true;
+          const [response] = await Promise.all([
+            page.waitForResponse(
+              (r) =>
+                r.request().method() === "POST" && r.url().endsWith(endpoint),
+            ),
+            click(action),
+          ]);
+          assert.equal(response.status(), 409);
+          assert.equal((await response.json()).code, "stale_policy");
+          await page
+            .getByRole("alert")
+            .filter({ hasText: "The project policy changed" })
+            .waitFor();
+          expectedEditConflict = false;
+        }
+        await publish(180);
+        await conflict("Save limit", "/policy");
+        assert.equal(await cap.inputValue(), "120");
+        const dialog = page.getByRole("dialog", { name: "Set run limit" });
+        assert.ok(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth));
+        await page.screenshot({
+          path: ".branchmind/screens/policy-360-light.png",
+        });
+        const result = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+          .analyze();
+        assert.deepEqual(
+          result.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+          [],
+        );
+        await click("Save limit");
+        await page.getByText(/Project policy v3 · 120s per run/).waitFor();
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await click("+ New comparison");
+        const budget = page.getByLabel("Maximum seconds");
+        assert.equal(await budget.getAttribute("max"), "120");
+        await budget.fill("110");
+        await publish(90);
+        await peer.close();
+        await conflict("Start comparison", "/runs");
+        assert.equal(await budget.getAttribute("max"), "90");
+        assert.equal(await budget.inputValue(), "110");
+        assert.ok(await budget.evaluate((e) => e.matches(":invalid")));
+        await budget.fill("90");
+      } else await click("+ New comparison");
+      const [admission] = await Promise.all([
+        page.waitForResponse(
+          (r) => r.request().method() === "POST" && r.url().endsWith("/runs"),
+        ),
+        click("Start comparison"),
+      ]);
+      assert.equal(admission.status(), 202);
+      const expectedVersion = a === "bob" ? 4 : 1;
+      assert.equal(
+        admission.request().postDataJSON().policyVersion,
+        expectedVersion,
+      );
+      await page
+        .getByText(`Run policy v${expectedVersion}`, { exact: true })
+        .waitFor();
       await page
         .getByText("completed · blocking · 90s limit", { exact: true })
         .waitFor();
@@ -459,6 +563,18 @@ try {
           .getByText("cancelled · incomplete · 90s limit", { exact: true })
           .waitFor();
       } else {
+        await click("Set run limit");
+        await page.getByLabel("Project limit in seconds").fill("75");
+        await click("Save limit");
+        await page.getByText(/Run policy v4 · Policy retired/).waitFor();
+        assert.equal(await page.getByText("Retry run").count(), 0);
+        assert.equal(await page.getByText("Replay finding").count(), 0);
+        await click("+ New comparison");
+        assert.equal(
+          await page.getByLabel("Maximum seconds").inputValue(),
+          "75",
+        );
+        await page.keyboard.press("Escape");
         // An authorized run from another project must not open here.
         const run = new URL(page.url()).searchParams.get("run");
         assert.ok(run);
@@ -467,6 +583,7 @@ try {
         await page.getByLabel("Slug").fill("separate");
         await click("Save project");
         await page.getByRole("heading", { name: "Separate project" }).waitFor();
+        await page.getByText(/Project policy v1 · 600s per run/).waitFor();
         // Both editors start on the same project version.
         await click("Edit project");
         await page.getByLabel("Project name").fill("Draft version");
@@ -524,7 +641,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Two real synthetic organization runs and downloads, cancellation, linked retry, pinned replay, scoped review, delayed and truncated timelines, off-page links, project mismatch, reviewer, engineer and viewer permissions and eight dashboard layouts passed",
+    "Two real synthetic organization runs and downloads, cancellation, linked retry, pinned replay, scoped review, delayed and truncated timelines, off-page links, competing project edits and policy revisions, project mismatch, reviewer, engineer and viewer permissions and eight dashboard layouts passed",
   );
 } finally {
   await browser.close();

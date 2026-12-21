@@ -288,6 +288,9 @@ label {
   font-weight: 600;
   margin: 20px 0;
 }
+dialog form > p + button {
+  margin-top: 16px;
+}
 dialog::backdrop {
   background: #0a0d2090;
 }
