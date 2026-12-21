@@ -154,7 +154,36 @@ function goInventory(tmp: string, read: BlobReader) {
   return serialize({ module: mod.Module.Path, go: mod.Go, requires });
 }
 
-function derive(revision: string) {
+// Each input comes from a trusted local build record, never from the signed
+// statement under verification. Preserve role identity across argument order.
+const roles = ["api", "cli", "coordinator", "migrate", "web", "worker"];
+function imageSet(items: readonly string[]) {
+  const images = new Map<string, { id: string; config: string }>();
+  const ids = new Set<string>();
+  const configs = new Set<string>();
+  for (const item of items) {
+    const [, role, id, config] =
+      /^([a-z]+)=(sha256:[0-9a-f]{64})@(sha256:[0-9a-f]{64})$/.exec(item) ?? [];
+    if (
+      !role ||
+      !id ||
+      !config ||
+      !roles.includes(role) ||
+      images.has(role) ||
+      ids.has(id) ||
+      configs.has(config)
+    )
+      throw Error("Invalid local image set");
+    images.set(role, { id, config });
+    ids.add(id);
+    configs.add(config);
+  }
+  if (images.size !== roles.length) throw Error("Incomplete local image set");
+  return Object.fromEntries(roles.map((role) => [role, images.get(role)]));
+}
+
+function derive(revision: string, images?: readonly string[]) {
+  const dockerImages = images ? imageSet(images) : undefined;
   if (!/^[0-9a-f]{40}$/.test(revision)) throw Error("Expected a full revision");
   const tmp = mkdtempSync(join(tmpdir(), "bm-provenance-"));
   try {
@@ -176,8 +205,9 @@ function derive(revision: string) {
     files.set("web.cdx.json", sbom("web", tmp, read));
     files.set("control.modules.json", goInventory(tmp, read));
     const statement = {
-      version: 1,
+      version: dockerImages ? 2 : 1,
       mode: "local-rehearsal",
+      ...(dockerImages ? { dockerImages } : {}),
       revision,
       inputs,
       digest: "sha256",
@@ -196,8 +226,12 @@ function checkDirectory(directory: string) {
     throw Error("Unexpected directory symlink");
 }
 
-export function buildRehearsal(revision: string, directory: string) {
-  const { files, statement } = derive(revision);
+export function buildRehearsal(
+  revision: string,
+  directory: string,
+  images?: readonly string[],
+) {
+  const { files, statement } = derive(revision, images);
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   const der = publicKey.export({ type: "spki", format: "der" });
   const data = serialize(statement);
@@ -239,6 +273,7 @@ export function verifyRehearsal(
   revision: string,
   directory: string,
   signer: string,
+  images?: readonly string[],
 ) {
   checkDirectory(directory);
   const der = bounded(directory, "signer.der", 128);
@@ -254,7 +289,7 @@ export function verifyRehearsal(
     throw Error("Wrong revision");
   // Expected names and hashes always come from local code and reviewed Git
   // objects. The signed document never supplies a path or command.
-  const { statement, files } = derive(revision);
+  const { statement, files } = derive(revision, images);
   if (
     !serialize(statement).equals(data) ||
     readdirSync(directory).length !== files.size + 3
@@ -268,13 +303,22 @@ export function verifyRehearsal(
 }
 
 if (import.meta.main) {
-  const [action, revision, directory, signer] = process.argv.slice(2);
+  const [action, revision, directory, ...args] = process.argv.slice(2);
   try {
     if (!revision || !directory) throw Error();
-    if (action === "build" && process.argv.length === 5)
+    const signer = args[0];
+    if (action === "build" && !args.length)
       console.log(JSON.stringify(buildRehearsal(revision, directory)));
-    else if (action === "verify" && signer && process.argv.length === 6)
+    else if (action === "verify" && signer && args.length === 1)
       console.log(JSON.stringify(verifyRehearsal(revision, directory, signer)));
+    else if (action === "build-images")
+      console.log(JSON.stringify(buildRehearsal(revision, directory, args)));
+    else if (action === "verify-images" && signer)
+      console.log(
+        JSON.stringify(
+          verifyRehearsal(revision, directory, signer, args.slice(1)),
+        ),
+      );
     else throw Error();
   } catch {
     process.exitCode = 1;

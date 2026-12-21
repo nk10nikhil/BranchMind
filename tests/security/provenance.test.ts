@@ -79,3 +79,64 @@ test("local evidence is bound to the exact commit, its lockfiles and an independ
   symlinkSync(join(second, "engine.tar"), join(first, "engine.tar"));
   assert.throws(verify);
 });
+
+test("the signed local image set pins all six role IDs and their build configs", (t) => {
+  const revision = execFileSync("git", ["rev-parse", "HEAD"], {
+    encoding: "utf8",
+  }).trim();
+  const root = mkdtempSync(join(tmpdir(), "bm-image-test-"));
+  t.after(() => rmSync(root, { recursive: true }));
+  const dir = join(root, "bundle");
+  const roles = ["api", "cli", "coordinator", "migrate", "web", "worker"];
+  const digest = (n: number) => `sha256:${String(n).padStart(64, "0")}`;
+  const images = roles.map(
+    (role, i) => `${role}=${digest(i)}@${digest(10 + i)}`,
+  );
+  for (const invalid of [
+    [],
+    images.slice(1),
+    images.concat(`other=${digest(30)}@${digest(31)}`),
+    [`worker=${digest(0)}@${digest(10)}`, ...images.slice(1)],
+    [`api=${digest(1)}@${digest(10)}`, ...images.slice(1)],
+    [`api=${digest(0)}@${digest(11)}`, ...images.slice(1)],
+    [`api=latest@${digest(10)}`, ...images.slice(1)],
+    [`api=${digest(0)}@sha256:abcdef`, ...images.slice(1)],
+    [`other=${digest(0)}@${digest(10)}`, ...images.slice(1)],
+  ])
+    assert.throws(() => buildRehearsal(revision, dir, invalid), /image set/);
+  const proof = buildRehearsal(revision, dir, images.toReversed());
+  assert.equal(proof.statement.version, 2);
+  assert.deepEqual(Object.keys(proof.statement.dockerImages ?? {}), roles);
+  const check = (items?: string[]) =>
+    verifyRehearsal(revision, dir, proof.signer, items);
+  assert.deepEqual(check(images), proof);
+  assert.throws(() => check(), /artifact set/);
+  assert.throws(
+    () => check(images.map((entry) => entry.replace(digest(0), digest(30)))),
+    /artifact set/,
+  );
+  assert.throws(
+    () => check(images.map((entry) => entry.replace(digest(10), digest(30)))),
+    /artifact set/,
+  );
+  assert.throws(
+    () =>
+      check(
+        images.map((entry) =>
+          entry
+            .replace(/^api=/, "tmp=")
+            .replace(/^web=/, "api=")
+            .replace(/^tmp=/, "web="),
+        ),
+      ),
+    /artifact set/,
+  );
+  assert.throws(
+    () => verifyRehearsal("0".repeat(40), dir, proof.signer, images),
+    /revision/,
+  );
+  assert.throws(
+    () => verifyRehearsal(revision, dir, "0".repeat(64), images),
+    /signer/,
+  );
+});

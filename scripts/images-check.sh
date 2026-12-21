@@ -25,6 +25,13 @@ fi
 sh -n infra/images/local
 bash -n scripts/images.sh
 bash -n infra/images/control-smoke.sh
+# Reject missing, mutable or malformed references before contacting Docker.
+digest="sha256:$(printf '%064d' 1)"
+for tag in latest 'sha256:bad' 'image:v1'; do
+  status=0
+  infra/images/control-smoke.sh bm-local-00000000000000000000 "$digest" "$tag" "$digest" 2>/dev/null || status=$?
+  test "$status" -eq 2
+done
 reject() {
   local status=0
   env -i PATH="$PATH" "$@" >/dev/null 2>&1 || status=$?

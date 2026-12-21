@@ -2,10 +2,21 @@
 # Internal helper. infra/local/with-postgres.sh owns this private cluster.
 set -euo pipefail
 umask 077
+[[ $# == 4 ]] || { echo 'Require a project prefix and three image IDs.' >&2; exit 2; }
 prefix="$1"
+declare -A ids=([api]="$2" [coordinator]="$3" [migrate]="$4")
+for id in "${ids[@]}"; do
+  [[ "$id" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo 'Invalid local image ID.' >&2; exit 2; }
+done
 [[ "$prefix" =~ ^bm-local-[a-f0-9]{20}$ && "${BM_ENV:-}" == local && "$EUID" != 0 ]]
 [[ "$BM_CLUSTER" =~ ^/tmp/branchmind-local\.[a-zA-Z0-9]{8}$ && -O "$BM_CLUSTER" && ! -L "$BM_CLUSTER" ]]
 [[ "$PGHOST" == "$BM_CLUSTER/socket" && "$PGPASSFILE" == "$BM_CLUSTER/pgpass" ]]
+# Check the role before mounting even a temporary credential.
+for role in api coordinator migrate; do
+  docker image inspect "${ids[$role]}" | jq -e --arg role "$role" --arg id "${ids[$role]}" '
+    length==1 and .[0].Id==$id and
+    .[0].Config.Entrypoint==["/usr/local/bin/branchmind-local",$role]' >/dev/null
+done
 cleanup() {
   local status=$?
   for role in coordinator api; do
@@ -32,7 +43,7 @@ run_control() {
     --mount "type=bind,source=$PGHOST,target=/run/branchmind/socket,readonly" \
     --mount "type=bind,source=$BM_CLUSTER/$role,target=/run/branchmind/role,readonly" \
     -e BM_ENV=local -e PGHOST=/run/branchmind/socket -e PGDATABASE=branchmind_local \
-    -e PGPASSFILE=/run/branchmind/role "$@" "$prefix-$role"
+    -e PGPASSFILE=/run/branchmind/role "$@" "${ids[$role]}"
 }
 # The native migration has already installed the schema. Verify image parity.
 run_control migrate

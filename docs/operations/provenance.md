@@ -35,3 +35,11 @@ Keep the trusted builder output separate from the bundle. Treat source archives 
 - Any mismatch returns a nonzero exit code. Verification requires matching Git archive and npm output, so keep the tool versions consistent. Investigate differences in the toolchain, source revision and dependency lockfiles before accepting changes.
 
 The statement is marked `local-rehearsal`. It demonstrates integrity under a caller-supplied trust pin. It cannot authenticate a production publisher or authorize deployment. Release builds still need protected builder identity, platform-specific image SBOMs and scans, signed provenance for immutable registry digests, retained attestations and independent verification against approved issuer and deployment policy.
+
+## Image evidence
+
+[Local packaging](images.md) extends the source statement to version 2. It uses a temporary Git archive for the build context and a separate build record for each of api, cli, coordinator, migrate, web and worker. The signed `dockerImages` map contains the local Docker ID and BuildKit image configuration digest for each role. These checks require a trusted local Docker daemon.
+
+The builder accepts `build-images REVISION DIRECTORY` followed by six arguments shaped like `ROLE=sha256:LOCAL_ID@sha256:CONFIG_DIGEST`. Each hash is 64 lowercase hexadecimal digits. The verifier accepts `verify-images REVISION DIRECTORY SIGNER` with six freshly inspected arguments. The tools sort by role and reject unknown roles, duplicate entries, repeated IDs or config digests, mutable tags and partial sets. The verifier also rejects a source-only statement when image evidence is requested and vice versa.
+
+The packaging job takes the signer pin directly from the builder process and rechecks the build records against the local images before running them. A malicious builder could invent those records. The ephemeral key is independent of any release identity. This rehearsal removes the bundle with its disposable build directory. Remote publication, release identity, registry digest verification and deployment remain separate gates.

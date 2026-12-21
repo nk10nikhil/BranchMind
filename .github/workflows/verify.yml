@@ -86,7 +86,12 @@ jobs:
         with:
           go-version-file: services/control/go.mod
           cache: false
-      - name: Build local images and smoke test without publishing
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Build and verify local images without publishing
         run: |
           export PATH="/usr/lib/postgresql/18/bin:$PATH"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           scripts/images.sh
