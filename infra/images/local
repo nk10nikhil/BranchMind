@@ -1,0 +1,38 @@
+#!/bin/sh
+set -eu
+umask 077
+reject() {
+  echo "Only unprivileged local synthetic workloads are supported" >&2
+  exit 78
+}
+[ "${BM_ENV:-}" = local ] && [ "$(id -u)" -ne 0 ] || reject
+[ -z "${NODE_OPTIONS:-}" ] && [ -z "${NODE_PATH:-}" ] || reject
+role="$1"
+shift
+case "$role" in
+  web|worker|cli)
+    if env | grep -Eq '^(PG[A-Z_]*|DATABASE_URL|AWS_[A-Z_]+)='; then reject; fi
+    ;;
+  api|migrate|coordinator)
+    [ "${PGHOST:-}" = /run/branchmind/socket ] &&
+      [ "${PGDATABASE:-}" = branchmind_local ] &&
+      [ "${PGPASSFILE:-}" = /run/branchmind/role ] &&
+      [ -d "$PGHOST" ] && [ -f "$PGPASSFILE" ] &&
+      [ "${BM_WEB_ORIGIN:-http://127.0.0.1:3000}" = http://127.0.0.1:3000 ] || reject
+    if env | grep -E '^PG[A-Z_]*=' | grep -qvE '^PG(HOST|DATABASE|PASSFILE)='; then reject; fi
+    [ "$#" -eq 0 ] || reject
+    exec "/usr/local/bin/$role"
+    ;;
+  *) reject ;;
+esac
+case "$role" in
+  web)
+    [ "$#" -eq 0 ] || reject
+    exec node /app/node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
+    ;;
+  worker)
+    if [ "$#" -gt 0 ]; then [ "$#" -eq 1 ] && [ "$1" = --revisions ] || reject; fi
+    exec node /app/apps/cli/worker.ts "$@"
+    ;;
+  cli) exec node /app/apps/cli/main.ts "$@" ;;
+esac

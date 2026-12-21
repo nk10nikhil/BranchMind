@@ -1,0 +1,34 @@
+# Deny everything except reproducible source inputs. Never include local
+# secrets, browser state, installed dependencies, build outputs or Git data.
+**
+!.node-version
+!package.json
+!package-lock.json
+!tsconfig.json
+!config.schema.json
+!apps/cli/*.ts
+!apps/web/app/*.ts
+!apps/web/app/*.tsx
+!apps/web/app/*.css
+!apps/web/next.config.mjs
+!apps/web/package.json
+!apps/web/package-lock.json
+!apps/web/proxy.ts
+!apps/web/tsconfig.json
+!db/migrations/*.sql
+!fixtures/*/*.ts
+!packages/*/*.ts
+!packages/codegen/*.template
+!packages/report-ui/*.css
+!packages/report-ui/*.html
+!scripts/web-assets.ts
+!scripts/smoke.ts
+!services/control/go.mod
+!services/control/go.sum
+!services/control/cmd/*/*.go
+!services/control/internal/*/*.go
+!infra/images/Dockerfile
+!infra/images/local
+**/*_test.go
+**/node_modules
+**/.env*
