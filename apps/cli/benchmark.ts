@@ -1,47 +1,38 @@
 import { writeFile } from "node:fs/promises";
-import { variants } from "../../fixtures/combobox/server.ts";
 import { defaults } from "../../packages/config/index.ts";
 import {
   arenaMarkdown,
   runArena,
   arenaExitCode,
 } from "../../packages/benchmarks/arena.ts";
-import { demo, evidenceRoot } from "./run.ts";
+import { evidenceRoot } from "./run.ts";
 export async function benchmark(signal: AbortSignal) {
-  const results = [];
-  for (const variant of variants) {
-    const start = performance.now();
-    try {
-      const r = await demo(signal, variant, {
-        ...defaults,
-        budgets: { ...defaults.budgets, states: 12 },
-      });
-      results.push({
-        variant,
-        expected: variant === "broken",
-        verdict: r.classification,
-        ms: Math.round(performance.now() - start),
-        transitions: r.transitions,
-        states: r.stats.states,
-        bytes: Buffer.byteLength(JSON.stringify(r)),
-        browser: r.browser,
-        reason: r.stats.reason,
-      });
-    } catch {
-      signal.throwIfAborted();
-      results.push({
-        variant,
-        verdict: "error",
-        ms: Math.round(performance.now() - start),
-      });
-    }
-  }
+  const address = await runArena(
+    signal,
+    undefined,
+    defaults.seed,
+    "address-selection-v1",
+  );
+  const results = address.rows
+    .filter((row) => row.strategy === "priority")
+    .map((row) => ({
+      variant: row.variant,
+      expected: row.variant === "broken",
+      verdict: row.verdict,
+      ms: row.ms,
+      transitions: row.transitions,
+      states: row.states,
+      bytes: row.traceBytes,
+      browser: address.environment.chromium,
+      reason: row.reason,
+    }));
   const arena = await runArena(signal);
   const output = {
-    version: 2,
+    version: 3,
     dataset: defaults.dataset,
-    seed: 42,
+    seed: defaults.seed,
     results,
+    address,
     arena,
   };
   await evidenceRoot();
@@ -54,30 +45,21 @@ export async function benchmark(signal: AbortSignal) {
     `${file}.md`,
     [
       "# Synthetic comparison",
-      "| Build | Verdict | ms |",
-      "|---|---|---|",
-      ...results.map((r) => `| ${r.variant} | ${r.verdict} | ${r.ms} |`),
       "",
+      "Address selection covers distinct edits, causal deliveries and one keyboard or pointer submission after responses settle. The unrestricted editing grammar remains outside this benchmark.",
+      "",
+      arenaMarkdown(address),
       arenaMarkdown(arena),
     ].join("\n"),
     { flag: "wx", mode: 0o600 },
   );
-  const code = arenaExitCode(arena);
-  if (code === 3 || results.some((r) => r.verdict === "error"))
-    process.exitCode = 3;
-  else if (
-    code === 1 ||
-    results.some(
-      (r) =>
-        (r.verdict === "confirmed" && !r.expected) ||
-        (r.verdict === "passed" && r.expected),
-    )
-  )
-    process.exitCode = 1;
-  else if (
-    code === 4 ||
-    results.some((r) => !["confirmed", "passed"].includes(r.verdict))
-  )
-    process.exitCode = 4;
+  const codes = [arenaExitCode(address), arenaExitCode(arena)];
+  process.exitCode = codes.includes(3)
+    ? 3
+    : codes.includes(1)
+      ? 1
+      : codes.includes(4)
+        ? 4
+        : 0;
   return { ...output, file };
 }

@@ -44,7 +44,7 @@ Exit codes for comparisons are 0 for complete passing scope, 1 for a confirmed v
 
 [Architecture](docs/ARCHITECTURE.md) · [Verification](docs/TEST_REPORT.md) · [Measurements](docs/PERFORMANCE.md) · [Tracker](docs/BUILD_STATUS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-Run `make verify` for the local engine suite. Proof includes [mobile](docs/verification/360-dark.png), [tablet](docs/verification/768-light.png) and [wide desktop](docs/verification/1600-dark.png) views. See [seven synthetic fixture families](docs/benchmarks/arena.md) and run `make load-test` for a bounded Linux replay test. The combined benchmark currently returns incomplete on three 12-state address controls. Hosted execution is disabled. No production release or open-source license has been issued.
+Run `make verify` for the local engine suite. Proof includes [mobile](docs/verification/360-dark.png), [tablet](docs/verification/768-light.png) and [wide desktop](docs/verification/1600-dark.png) views. See [seven synthetic fixture families](docs/benchmarks/arena.md) and run `make load-test` for a bounded Linux replay test. The [finite address benchmark](docs/benchmarks/arena.md#address-selection) covers 16 submission paths per clean build. General editing at 12 states remains inconclusive. Hosted execution is disabled. No production release or open-source license has been issued.
 
 See the [local control plane guide](docs/control/README.md) for the synthetic Go API, PostgreSQL roles, coordinator, events and job recovery tests. Run `make test-control` separately with Go 1.27.5 and PostgreSQL 18 on PATH.
 
@@ -54,7 +54,7 @@ See the [local control plane guide](docs/control/README.md) for the synthetic Go
 
 Install both sets of locked dependencies with `make bootstrap web-install`. Run `make web-check web-build`, then keep `make control` and `make web` running in separate terminals. Open [the loopback workspace](http://127.0.0.1:3000). The synthetic account selector is for a trusted local machine only.
 
-Choose Alice to open Atlas, start a comparison, then download the replay. Sign out and try Bob to see an independent organization. Vera can read Atlas summaries but cannot execute runs or retrieve evidence. Run `make test-web` while both processes are running to exercise these paths. The database is disposable. Local report files persist after shutdown.
+Choose Alice to open Atlas, review the project limit, start a comparison, then download the replay. Owners and admins can [set the time limit](docs/verification/policy-360-light.png) for new comparisons. Sign out and try Bob to see an independent organization. Vera can read Atlas summaries but cannot execute runs or retrieve evidence. Run `make test-web` while both processes are running to exercise these paths. The database is disposable. Local report files persist after shutdown.
 
 ## Work with a team
 

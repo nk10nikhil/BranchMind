@@ -1,0 +1,434 @@
+{
+  "version": 1,
+  "dataset": "address-selection-v1",
+  "seed": 42,
+  "budgets": {
+    "depth": 8,
+    "states": 64,
+    "transitions": 384,
+    "schedulesPerPrefix": 4,
+    "wallSeconds": 60,
+    "evidenceMiB": 2
+  },
+  "environment": {
+    "platform": "linux",
+    "arch": "x64",
+    "node": "v26.15.1",
+    "chromium": "161.0.8219.4"
+  },
+  "coldLaunchMs": 57,
+  "browserWallMs": 41751,
+  "nodePeakKiB": 276864,
+  "summary": {
+    "priority": {
+      "n": 4,
+      "positives": 1,
+      "truePositives": 1,
+      "misses": 0,
+      "wrongSignatures": 0,
+      "controls": 3,
+      "clean": 3,
+      "falsePositives": 0,
+      "benign": 1,
+      "benignFalsePositives": 0,
+      "inconclusive": 0,
+      "errors": 0,
+      "replays": 3,
+      "stableReplays": 3,
+      "transitions": 579,
+      "traceBytes": 615993,
+      "durationsMs": {
+        "p50": 4963,
+        "p95": 5688,
+        "p99": 5688
+      }
+    },
+    "random": {
+      "n": 4,
+      "positives": 1,
+      "truePositives": 1,
+      "misses": 0,
+      "wrongSignatures": 0,
+      "controls": 3,
+      "clean": 3,
+      "falsePositives": 0,
+      "benign": 1,
+      "benignFalsePositives": 0,
+      "inconclusive": 0,
+      "errors": 0,
+      "replays": 3,
+      "stableReplays": 3,
+      "transitions": 631,
+      "traceBytes": 671973,
+      "durationsMs": {
+        "p50": 5349,
+        "p95": 6863,
+        "p99": 6863
+      }
+    },
+    "script": {
+      "n": 4,
+      "positives": 1,
+      "truePositives": 1,
+      "misses": 0,
+      "wrongSignatures": 0,
+      "controls": 3,
+      "clean": 3,
+      "falsePositives": 0,
+      "benign": 1,
+      "benignFalsePositives": 0,
+      "inconclusive": 0,
+      "errors": 0,
+      "replays": 3,
+      "stableReplays": 3,
+      "transitions": 77,
+      "traceBytes": 80179,
+      "durationsMs": {
+        "p50": 151,
+        "p95": 1697,
+        "p99": 1697
+      }
+    }
+  },
+  "rows": [
+    {
+      "family": "address",
+      "variant": "base",
+      "strategy": "priority",
+      "verdict": "passed",
+      "reason": "exhausted",
+      "ms": 5688,
+      "states": 43,
+      "transitions": 168,
+      "traceBytes": 178778,
+      "firstMismatchMs": null,
+      "replays": 0,
+      "stableReplays": 0,
+      "steps": [],
+      "expected": null,
+      "actual": null,
+      "frontier": {
+        "remaining": 0,
+        "untested": 0,
+        "depthStops": 0
+      },
+      "missingTerminals": 0
+    },
+    {
+      "family": "address",
+      "variant": "broken",
+      "strategy": "priority",
+      "verdict": "confirmed",
+      "reason": "difference",
+      "ms": 2078,
+      "states": 8,
+      "transitions": 75,
+      "traceBytes": 79659,
+      "firstMismatchMs": 811,
+      "replays": 3,
+      "stableReplays": 3,
+      "steps": [
+        {
+          "kind": "fill",
+          "role": "combobox",
+          "name": "City",
+          "value": "de"
+        },
+        {
+          "kind": "fill",
+          "role": "combobox",
+          "name": "City",
+          "value": "del"
+        },
+        {
+          "kind": "release",
+          "id": "del#1"
+        },
+        {
+          "kind": "release",
+          "id": "de#1"
+        },
+        {
+          "kind": "key",
+          "key": "ArrowDown"
+        },
+        {
+          "kind": "key",
+          "key": "Enter"
+        }
+      ],
+      "expected": "city-202",
+      "actual": "city-101",
+      "frontier": {
+        "remaining": 4,
+        "untested": 3,
+        "depthStops": 0
+      },
+      "missingTerminals": 15
+    },
+    {
+      "family": "address",
+      "variant": "fixed",
+      "strategy": "priority",
+      "verdict": "passed",
+      "reason": "exhausted",
+      "ms": 5102,
+      "states": 43,
+      "transitions": 168,
+      "traceBytes": 178778,
+      "firstMismatchMs": null,
+      "replays": 0,
+      "stableReplays": 0,
+      "steps": [],
+      "expected": null,
+      "actual": null,
+      "frontier": {
+        "remaining": 0,
+        "untested": 0,
+        "depthStops": 0
+      },
+      "missingTerminals": 0
+    },
+    {
+      "family": "address",
+      "variant": "benign",
+      "strategy": "priority",
+      "verdict": "passed",
+      "reason": "exhausted",
+      "ms": 4963,
+      "states": 43,
+      "transitions": 168,
+      "traceBytes": 178778,
+      "firstMismatchMs": null,
+      "replays": 0,
+      "stableReplays": 0,
+      "steps": [],
+      "expected": null,
+      "actual": null,
+      "frontier": {
+        "remaining": 0,
+        "untested": 0,
+        "depthStops": 0
+      },
+      "missingTerminals": 0
+    },
+    {
+      "family": "address",
+      "variant": "base",
+      "strategy": "random",
+      "verdict": "passed",
+      "reason": "exhausted",
+      "ms": 5349,
+      "states": 43,
+      "transitions": 168,
+      "traceBytes": 178778,
+      "firstMismatchMs": null,
+      "replays": 0,
+      "stableReplays": 0,
+      "steps": [],
+      "expected": null,
+      "actual": null,
+      "frontier": {
+        "remaining": 0,
+        "untested": 0,
+        "depthStops": 0
+      },
+      "missingTerminals": 0
+    },
+    {
+      "family": "address",
+      "variant": "broken",
+      "strategy": "random",
+      "verdict": "confirmed",
+      "reason": "difference",
+      "ms": 3585,
+      "states": 22,
+      "transitions": 127,
+      "traceBytes": 135639,
+      "firstMismatchMs": 2334,
+      "replays": 3,
+      "stableReplays": 3,
+      "steps": [
+        {
+          "kind": "fill",
+          "role": "combobox",
+          "name": "City",
+          "value": "de"
+        },
+        {
+          "kind": "fill",
+          "role": "combobox",
+          "name": "City",
+          "value": "del"
+        },
+        {
+          "kind": "release",
+          "id": "del#1"
+        },
+        {
+          "kind": "release",
+          "id": "de#1"
+        },
+        {
+          "kind": "key",
+          "key": "ArrowDown"
+        },
+        {
+          "kind": "key",
+          "key": "Enter"
+        }
+      ],
+      "expected": "city-202",
+      "actual": "city-101",
+      "frontier": {
+        "remaining": 4,
+        "untested": 3,
+        "depthStops": 0
+      },
+      "missingTerminals": 11
+    },
+    {
+      "family": "address",
+      "variant": "fixed",
+      "strategy": "random",
+      "verdict": "passed",
+      "reason": "exhausted",
+      "ms": 5885,
+      "states": 43,
+      "transitions": 168,
+      "traceBytes": 178778,
+      "firstMismatchMs": null,
+      "replays": 0,
+      "stableReplays": 0,
+      "steps": [],
+      "expected": null,
+      "actual": null,
+      "frontier": {
+        "remaining": 0,
+        "untested": 0,
+        "depthStops": 0
+      },
+      "missingTerminals": 0
+    },
+    {
+      "family": "address",
+      "variant": "benign",
+      "strategy": "random",
+      "verdict": "passed",
+      "reason": "exhausted",
+      "ms": 6863,
+      "states": 43,
+      "transitions": 168,
+      "traceBytes": 178778,
+      "firstMismatchMs": null,
+      "replays": 0,
+      "stableReplays": 0,
+      "steps": [],
+      "expected": null,
+      "actual": null,
+      "frontier": {
+        "remaining": 0,
+        "untested": 0,
+        "depthStops": 0
+      },
+      "missingTerminals": 0
+    },
+    {
+      "family": "address",
+      "variant": "base",
+      "strategy": "script",
+      "verdict": "passed",
+      "reason": "reference",
+      "ms": 151,
+      "states": 7,
+      "transitions": 6,
+      "traceBytes": 6340,
+      "firstMismatchMs": null,
+      "replays": 0,
+      "stableReplays": 0,
+      "steps": [],
+      "expected": null,
+      "actual": null
+    },
+    {
+      "family": "address",
+      "variant": "broken",
+      "strategy": "script",
+      "verdict": "confirmed",
+      "reason": "reference",
+      "ms": 1697,
+      "states": 7,
+      "transitions": 59,
+      "traceBytes": 61159,
+      "firstMismatchMs": 180,
+      "replays": 3,
+      "stableReplays": 3,
+      "steps": [
+        {
+          "kind": "fill",
+          "value": "de",
+          "role": "combobox",
+          "name": "City"
+        },
+        {
+          "kind": "fill",
+          "value": "del",
+          "role": "combobox",
+          "name": "City"
+        },
+        {
+          "kind": "release",
+          "id": "del#1"
+        },
+        {
+          "kind": "release",
+          "id": "de#1"
+        },
+        {
+          "kind": "key",
+          "key": "ArrowDown"
+        },
+        {
+          "kind": "key",
+          "key": "Enter"
+        }
+      ],
+      "expected": "city-202",
+      "actual": "city-101"
+    },
+    {
+      "family": "address",
+      "variant": "fixed",
+      "strategy": "script",
+      "verdict": "passed",
+      "reason": "reference",
+      "ms": 152,
+      "states": 7,
+      "transitions": 6,
+      "traceBytes": 6340,
+      "firstMismatchMs": null,
+      "replays": 0,
+      "stableReplays": 0,
+      "steps": [],
+      "expected": null,
+      "actual": null
+    },
+    {
+      "family": "address",
+      "variant": "benign",
+      "strategy": "script",
+      "verdict": "passed",
+      "reason": "reference",
+      "ms": 147,
+      "states": 7,
+      "transitions": 6,
+      "traceBytes": 6340,
+      "firstMismatchMs": null,
+      "replays": 0,
+      "stableReplays": 0,
+      "steps": [],
+      "expected": null,
+      "actual": null
+    }
+  ]
+}

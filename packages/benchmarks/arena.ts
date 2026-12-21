@@ -1,6 +1,10 @@
-import { chromium, type Browser } from "playwright";
+import { isDeepStrictEqual } from "node:util";
+import { chromium } from "playwright";
 import { platform, arch } from "node:os";
-import { families, type Family } from "../../fixtures/arena/catalog.ts";
+import {
+  families,
+  type Family as Component,
+} from "../../fixtures/arena/catalog.ts";
 import { clicks, replayComponent } from "../../fixtures/arena/session.ts";
 import { variants, type Variant } from "../../fixtures/combobox/server.ts";
 import type { Action, Pair } from "../../packages/contracts/model.ts";
@@ -8,6 +12,13 @@ import { defaults } from "../../packages/config/index.ts";
 import { compare, digest } from "../../packages/diff/compare.ts";
 import { confirm, stepsOf } from "../../packages/diff/confirm.ts";
 import { search, type Execute } from "../../packages/explorer/search.ts";
+
+import { fixturePair } from "../../fixtures/combobox/pair.ts";
+import { scripted } from "../../fixtures/combobox/controls.ts";
+import { replay } from "../replay/pair.ts";
+import { selectionActions, SelectionCoverage } from "./selection.ts";
+
+type Family = Component | "address";
 
 // Ground truth and scripted paths are kept separate from fixture behavior,
 // action enumeration and search. Outcomes also validate the reference build.
@@ -18,6 +29,7 @@ const button = (name: string): Action => ({
 });
 type Oracle = { reference: Action[]; from: string; to: string };
 const oracle: Record<Family, Oracle> = {
+  address: { reference: scripted(true), from: "city-202", to: "city-101" },
   dropdown: {
     reference: [
       button("Route"),
@@ -50,12 +62,19 @@ const oracle: Record<Family, Oracle> = {
 };
 export const strategies = ["priority", "random", "script"] as const;
 type Strategy = (typeof strategies)[number];
-const budgets = {
+const componentBudgets = {
   ...defaults.budgets,
   states: 10,
   depth: 4,
   transitions: 64,
   wallSeconds: 20,
+  evidenceMiB: 2,
+};
+const selectionBudgets = {
+  ...defaults.budgets,
+  states: 64,
+  transitions: 384,
+  wallSeconds: 60,
   evidenceMiB: 2,
 };
 type Verdict =
@@ -80,32 +99,39 @@ type Row = {
   replays: number;
   stableReplays: number;
   steps: Action[];
+  missingTerminals?: number;
+  frontier?: { remaining: number; untested: number; depthStops: number };
   expected: string | null;
   actual: string | null;
 };
 function correct(family: Family, from: string | null, to: string | null) {
   const o = oracle[family];
-  // Either option in the reordered dropdown is reversed.
+  // Both query orders and both options in the reordered dropdown are valid.
   return (
     (from === o.from && to === o.to) ||
-    (family === "dropdown" && from === o.to && to === o.from)
+    ((family === "dropdown" || family === "address") &&
+      from === o.to &&
+      to === o.from)
   );
 }
-function randomGrammar(seed: number): typeof clicks {
+function randomGrammar(seed: number, generate: typeof clicks): typeof clicks {
   return (state, inputs, history) =>
-    clicks(state, inputs, history).map(({ action }) => ({
+    generate(state, inputs, history).map(({ action }) => ({
       action,
       weight: parseInt(digest([seed, history, action]).slice(0, 8), 16),
     }));
 }
 async function trial(
-  browser: Browser,
+  play: Execute,
   family: Family,
   variant: Variant,
   strategy: Strategy,
   seed: number,
   abort: AbortSignal,
 ): Promise<Row> {
+  const coverage = family === "address" ? new SelectionCoverage() : undefined;
+  const budgets = coverage ? selectionBudgets : componentBudgets;
+  const generate = coverage ? selectionActions : clicks;
   const now = performance.now();
   const timeout = AbortSignal.timeout(budgets.wallSeconds * 1000);
   const signal = AbortSignal.any([abort, timeout]);
@@ -127,7 +153,8 @@ async function trial(
     expected: null,
     actual: null,
   };
-  let sawReference = false,
+  let searching = true,
+    sawReference = false,
     badBaseline = false;
   const execute: Execute = async (steps, cancel) => {
     if (
@@ -136,18 +163,13 @@ async function trial(
     )
       throw Error("Transition limit");
     row.transitions += steps.length;
-    const p = await replayComponent(
-      browser,
-      family,
-      variant,
-      steps,
-      cancel ?? signal,
-    );
+    const p = await play(steps, cancel ?? signal);
+    if (searching) coverage?.observe(steps, p);
     row.traceBytes += Buffer.byteLength(JSON.stringify(p));
     if (row.traceBytes > budgets.evidenceMiB * 1048576)
       throw Error("Evidence limit");
     // This observer does not choose any action, edit the graph or stop search.
-    if (digest(steps) === digest(oracle[family].reference)) {
+    if (isDeepStrictEqual(steps, oracle[family].reference)) {
       sawReference = true;
       const terminal = p.base.at(-1)?.state.selection;
       if (terminal?.id !== oracle[family].from || terminal.status !== 200)
@@ -169,19 +191,27 @@ async function trial(
         { ...defaults, budgets, seed },
         {
           signal,
-          grammar: strategy === "priority" ? clicks : randomGrammar(seed),
+          grammar:
+            strategy === "priority" ? generate : randomGrammar(seed, generate),
+          prune: !coverage,
         },
       );
       row.states = result.states;
       row.reason = result.reason;
+      const { remaining, untested, depthStops } = result;
+      row.frontier = { remaining, untested, depthStops };
       found = result.found;
+      if (coverage) row.missingTerminals = coverage.missing;
       if (!found)
         row.verdict = result.review
           ? "review"
-          : result.reason === "exhausted" && sawReference
+          : result.reason === "exhausted" && sawReference && !coverage?.missing
             ? "passed"
             : "incomplete";
     }
+    if (row.verdict === "incomplete" && row.reason === "exhausted")
+      row.reason = sawReference ? "missing-terminals" : "missing-reference";
+    searching = false;
     if (found) {
       row.firstMismatchMs = elapsed();
       const check = await confirm(
@@ -201,7 +231,8 @@ async function trial(
       row.actual = check.diff.actual?.id ?? null;
       row.steps = stepsOf(check.minimal);
     }
-    if (badBaseline) row.verdict = "baseline-failure";
+    if (badBaseline || coverage?.baselineFailure)
+      row.verdict = "baseline-failure";
     signal.throwIfAborted();
   } catch (error) {
     abort.throwIfAborted();
@@ -272,9 +303,11 @@ export async function runArena(
   signal: AbortSignal = new AbortController().signal,
   methods: readonly Strategy[] = strategies,
   seed = 42,
+  dataset: "arena-synthetic-v1" | "address-selection-v1" = "arena-synthetic-v1",
 ) {
   signal.throwIfAborted();
   if (
+    !["arena-synthetic-v1", "address-selection-v1"].includes(dataset) ||
     !Number.isSafeInteger(seed) ||
     seed < 0 ||
     seed > 2147483647 ||
@@ -284,17 +317,38 @@ export async function runArena(
     !methods.every((m) => strategies.includes(m))
   )
     throw Error("Invalid benchmark settings");
+  const selection = dataset === "address-selection-v1";
+  const cases: readonly Family[] = selection ? ["address"] : families;
   const rows: Row[] = [];
   const start = performance.now();
   const browser = await chromium.launch({ chromiumSandbox: true });
   const coldLaunchMs = Math.round(performance.now() - start);
   try {
     for (const strategy of methods)
-      for (const family of families)
+      for (const family of cases)
         for (const variant of variants) {
           signal.throwIfAborted();
           rows.push(
-            await trial(browser, family, variant, strategy, seed, signal),
+            family === "address"
+              ? await fixturePair(variant, (targets) =>
+                  trial(
+                    (steps, inner) => replay(browser, targets, steps, inner),
+                    family,
+                    variant,
+                    strategy,
+                    seed,
+                    signal,
+                  ),
+                )
+              : await trial(
+                  (steps, inner) =>
+                    replayComponent(browser, family, variant, steps, inner),
+                  family,
+                  variant,
+                  strategy,
+                  seed,
+                  signal,
+                ),
           );
           if (browser.contexts().length)
             throw Error("Benchmark leaked browser contexts");
@@ -304,9 +358,9 @@ export async function runArena(
   }
   return {
     version: 1,
-    dataset: "arena-synthetic-v1",
+    dataset,
     seed,
-    budgets,
+    budgets: selection ? selectionBudgets : componentBudgets,
     environment: {
       platform: platform(),
       arch: arch(),
@@ -337,6 +391,7 @@ export function arenaMarkdown(report: Report) {
     "",
     `Seed ${seed} on ${environment.platform} ${environment.arch}, Node ${environment.node}, Chromium ${environment.chromium}.`,
     `One browser, ${report.browserWallMs} ms including ${report.coldLaunchMs} ms to launch. Peak Node RSS ${report.nodePeakKiB} KiB.`,
+    `Maximum per trial is ${report.budgets.states} paired states, ${report.budgets.transitions} transitions, depth ${report.budgets.depth} and ${report.budgets.wallSeconds} seconds.`,
     "",
     "| Strategy | Positive hits | Clean | Benign alarms | Misses | Wrong signature | Inconclusive | Errors | Stable replays | p50/p95/p99 ms |",
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
