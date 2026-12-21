@@ -1152,6 +1152,34 @@
           }
         }
       }
+    },
+    "/v1/organizations/{id}/retention": {
+      "get": {
+        "operationId": "getRetention",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Retention"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1884,6 +1912,39 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 2147483646
+          }
+        }
+      },
+      "Retention": {
+        "type": "object",
+        "required": [
+          "active",
+          "expired",
+          "deleted",
+          "quarantined",
+          "unmanaged"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "expired": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "deleted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "quarantined": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unmanaged": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       }

@@ -64,6 +64,13 @@ func TestReview(t *testing.T) {
 	if err := q.Publish(ctx, lease, "blocking", 5, evidence); err != nil {
 		t.Fatal(err)
 	}
+	retentionPath := "organizations/" + owner.org + "/retention"
+	check(t, viewer.request("GET", retentionPath, "", ""), 403)
+	check(t, other.request("GET", retentionPath, "", ""), 404)
+	counts := check(t, owner.request("GET", retentionPath, "", ""), 200)
+	if counts["unmanaged"] != float64(1) || counts["active"] != float64(0) || len(counts) != 5 {
+		t.Fatal("legacy report counted as managed", counts)
+	}
 	checkHistory(t, owner, viewer, other, id)
 	check(t, other.request("GET", list, "", ""), 404)
 	check(t, viewer.request("GET", list, "", ""), 403)

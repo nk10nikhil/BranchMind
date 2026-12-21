@@ -122,6 +122,10 @@ try {
     }
     if (a === "vera") {
       assert.equal(await page.getByText("Team access").count(), 0);
+      assert.equal(
+        await page.getByRole("button", { name: "Report retention" }).count(),
+        0,
+      );
       assert.equal(await page.getByText("+ New comparison").count(), 0);
       await click(selectedRun);
       await page
@@ -416,6 +420,14 @@ try {
           .first()
           .waitFor();
         await click("Hide audit log");
+        await click("Report retention");
+        await page
+          .getByText(
+            /Active 1 · Expired and pending 0 · Removed 0 · Quarantined 0 · Unmanaged 0/,
+          )
+          .waitFor();
+        await click("Refresh retention");
+        await click("Hide retention");
         await click("+ New comparison");
         await click("Start comparison");
         await click("Cancel run");

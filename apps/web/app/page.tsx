@@ -11,6 +11,7 @@ import {
 } from "./client";
 import { HistorySearch, historyFilters } from "./history";
 import { Members } from "./members";
+import { Retention } from "./retention";
 import { Review } from "./review";
 import { verifiedDownload } from "./report";
 type Workspace = {
@@ -756,6 +757,7 @@ function Dashboard({
           ))}
         </section>
       )}
+      {canManage && <Retention id={org.id} />}
       <dialog
         ref={box}
         aria-labelledby="dialog-title"

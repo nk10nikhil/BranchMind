@@ -16,13 +16,13 @@ scripts/control-smoke.sh
 
 The dev command creates a disposable database and starts the API on http://127.0.0.1:8080 plus one coordinator. Use Ctrl+C to stop both and remove the temporary database. Evidence stays in the private local .branchmind directory. Never point the scripts at a live database. Every launch creates its own restricted temporary directory, starts an unprivileged local cluster on a private Unix socket without TCP and applies migrations and seeds. Local socket trust assumes all processes under this OS user are trusted. The coordinator launches only the checked-in synthetic CLI adapter. It passes PATH, HOME and the optional browser-cache path, with no inherited database settings. This model cannot provide malicious-worker containment.
 
-[OpenAPI v1](../../services/control/api/openapi.json) describes 25 operations. The client uses credentialed fetch from http://127.0.0.1:3000 or the explicit loopback BM_WEB_ORIGIN. Mutations require an exact Origin and the X-BranchMind header set to 1. All tenant calls use X-Organization-ID. The login endpoint accepts only seeded synthetic identities. The host-only HttpOnly SameSite Strict cookie expires after 30 minutes idle or eight hours total, rotates at login and is revoked at logout. HTTP is local only.
+[OpenAPI v1](../../services/control/api/openapi.json) describes 29 operations. The client uses credentialed fetch from http://127.0.0.1:3000 or the explicit loopback BM_WEB_ORIGIN. Mutations require an exact Origin and the X-BranchMind header set to 1. All tenant calls use X-Organization-ID. The login endpoint accepts only seeded synthetic identities. The host-only HttpOnly SameSite Strict cookie expires after 30 minutes idle or eight hours total, rotates at login and is revoked at logout. HTTP is local only.
 
 | User | Organization | Permissions |
 | --- | --- | --- |
 | alice | Atlas | Owner, all local actions |
 | bob | Boreal | Owner, all local actions |
-| ada | Atlas | Admin, all local actions |
+| ada | Atlas | Admin, restricted [team management](members.md) |
 | erin | Atlas | Engineer, summaries, evidence and execution |
 | ruth | Atlas | Reviewer, summaries, evidence and [finding decisions](review.md) |
 | vera | Atlas | Viewer, summaries only |
@@ -47,6 +47,7 @@ erDiagram
   runs ||--|| jobs : dispatches
   jobs ||--o{ job_attempts : fences
   job_attempts ||--o| reports : publishes
+  reports ||--o| deletion_tasks : schedules
   reports ||--o| findings : verifies
   findings ||--o{ decisions : scopes
   runs ||--o{ run_links : originates
@@ -60,7 +61,7 @@ erDiagram
 - The API and scheduler each cap their pgx pool at eight connections. Two processes consume at most 16 of the local 40 slots. Migration and administration share the remaining 24. Runtime logins cannot own public tables, bypass RLS or act as superusers. The API resolves the actor from a hashed opaque session, verifies membership under RLS, then sets the organization within the same transaction. Tenant references use composite keys. Scheduler grants cover dispatch and settlement and exclude sessions.
 - The migration runner serializes with a transaction advisory lock and checks numbered SQL file hashes. Changes are additive. Do not edit an applied file. Add a forward migration and test both fresh and repeated installs. Only the disposable bootstrap owns the local superuser.
 - Each job embeds its current lease. Claim uses a short transaction with an admission lock, per-organization rotation, row locking and SKIP LOCKED. Limits are four across replicas, two per seeded organization and one per project. Each coordinator executes one attempt at a time. A 15-second lease, one-second heartbeat, immutable deadline, attempt UUID and monotonically increasing fence guard publication. Recovery applies jitter and stops after three claims. Cancellation fences immediately. Finalization records events, evidence metadata, accounting and outbox state together. The usage ledger charges only successful final attempts, rounded up to whole seconds. Cancellation, expiry and failure release reservations at zero units. Costs of failed attempts are unmetered in this demo.
-- The local report adapter accepts at most 2 MiB of JSON. Report access expires at seven days. Physical file deletion, orphan reconciliation and 30-day metadata retention are pending. Session, audit and run rows disappear when the disposable cluster stops. Outbox records have no external delivery consumer yet.
+- The local report adapter accepts at most 2 MiB of JSON. Report access expires at seven days. Managed JSON files support [opt-in expiration](retention.md). Orphan reconciliation and 30-day metadata retention are pending. Session, audit and run rows disappear when the disposable cluster stops. Outbox records have no external delivery consumer yet.
 
 ## Evidence and limits
 

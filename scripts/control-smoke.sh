@@ -31,5 +31,6 @@ call "runs/$run/manifest" | jq -e --argjson run "$result" --arg sha "$(sha256sum
   .reportId==$run.reportId and .bytes==$size and .sha256==$sha'
 jq -e '.classification=="confirmed" and .finding.diff.actual.id=="city-101" and .finding.diff.expected.id=="city-202"' "$tmp/report"
 call "runs/$run/events" | jq -e '[.items[].status] == ["queued","preparing","exploring","confirming","finalizing","completed"]'
+call "organizations/$org/retention" | jq -e '.active>=1 and .expired==0 and .quarantined==0'
 call local/session -X DELETE
 echo "$result"
