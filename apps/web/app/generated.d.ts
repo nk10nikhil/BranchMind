@@ -161,7 +161,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["editProject"];
         trace?: never;
     };
     "/v1/projects/{id}/runs": {
@@ -437,6 +437,7 @@ export interface components {
             id: string;
             name: string;
             slug: string;
+            version: number;
         };
         Revisions: {
             baseSha: string;
@@ -903,6 +904,40 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    editProject: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Organization-ID": components["parameters"]["org"];
+                "X-BranchMind": components["parameters"]["write"];
+            };
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    slug?: string;
+                    expectedVersion: number;
+                };
+            };
+        };
         responses: {
             /** @description Success */
             200: {

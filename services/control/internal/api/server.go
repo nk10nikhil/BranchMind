@@ -136,6 +136,7 @@ func New(db *pgxpool.Pool, origin string, revisions Revisions) (*API, error) {
 	a.handle("GET /v1/organizations", "", 200, organizations)
 	a.handle("GET /v1/projects", "read", 200, projects)
 	a.handle("GET /v1/projects/{id}", "read", 200, project)
+	a.handle("PATCH /v1/projects/{id}", "admin", 200, editProject)
 	a.handle("POST /v1/projects", "admin", 201, createProject)
 	a.handle("GET /v1/projects/{id}/runs", "read", 200, runs)
 	a.handle("POST /v1/projects/{id}/runs", "execute", 202, a.createRun)
@@ -186,7 +187,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if origin == a.origin {
 		w.Header().Set("Access-Control-Allow-Origin", origin)
 		w.Header().Set("Access-Control-Allow-Credentials", "true")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Organization-ID, X-BranchMind, Idempotency-Key, Last-Event-ID")
 	}
 	if r.Method == http.MethodOptions {

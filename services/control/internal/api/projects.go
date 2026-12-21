@@ -2,6 +2,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"github.com/jackc/pgx/v5/pgconn"
 	"net/http"
 	"regexp"
 	"strings"
@@ -11,7 +14,7 @@ import (
 var slug = regexp.MustCompile(`^[a-z][a-z0-9-]{0,47}$`)
 
 func projects(ctx context.Context, s scope, _ *http.Request) (any, error) {
-	rows, err := s.tx.Query(ctx, `SELECT id::text AS id,name,slug FROM projects WHERE org_id=$1 ORDER BY name,id LIMIT 100`, s.org)
+	rows, err := s.tx.Query(ctx, `SELECT id::text AS id,name,slug,version FROM projects WHERE org_id=$1 ORDER BY name,id LIMIT 100`, s.org)
 	if err != nil {
 		return nil, err
 	}
@@ -19,15 +22,20 @@ func projects(ctx context.Context, s scope, _ *http.Request) (any, error) {
 }
 func project(ctx context.Context, s scope, r *http.Request) (any, error) {
 	var name, slug string
-	err := s.tx.QueryRow(ctx, `SELECT name,slug FROM projects WHERE org_id=$1 AND id=$2`, s.org, r.PathValue("id")).Scan(&name, &slug)
-	return map[string]string{"name": name, "slug": slug, "id": r.PathValue("id")}, err
+	var version int
+	err := s.tx.QueryRow(ctx, `SELECT name,slug,version FROM projects WHERE org_id=$1 AND id=$2`, s.org, r.PathValue("id")).Scan(&name, &slug, &version)
+	return map[string]any{"version": version, "name": name, "slug": slug, "id": r.PathValue("id")}, err
 }
+func projectName(name string) bool {
+	return strings.TrimSpace(name) != "" && !strings.ContainsRune(name, 0) && utf8.RuneCountInString(name) <= 80
+}
+
 func createProject(ctx context.Context, s scope, r *http.Request) (any, error) {
 	var body struct {
 		Name string `json:"name"`
 		Slug string `json:"slug"`
 	}
-	if decode(r, &body) != nil || !slug.MatchString(body.Slug) || strings.TrimSpace(body.Name) == "" || strings.ContainsRune(body.Name, 0) || utf8.RuneCountInString(body.Name) > 80 {
+	if decode(r, &body) != nil || !slug.MatchString(body.Slug) || !projectName(body.Name) {
 		return nil, invalid
 	}
 	var id string
@@ -37,7 +45,7 @@ func createProject(ctx context.Context, s scope, r *http.Request) (any, error) {
 	if _, err := s.tx.Exec(ctx, "INSERT INTO policy_versions(org_id,project_id,version) VALUES($1,$2,1)", s.org, id); err != nil {
 		return nil, err
 	}
-	return map[string]string{"id": id, "name": body.Name, "slug": body.Slug}, record(ctx, s, "project.created", id)
+	return map[string]any{"version": 1, "id": id, "name": body.Name, "slug": body.Slug}, record(ctx, s, "project.created", id)
 }
 func record(ctx context.Context, s scope, action, id string) error {
 	_, err := s.tx.Exec(ctx, "INSERT INTO audit_events(org_id,actor_id,action,target) VALUES($1,$2,$3,$4)", s.org, s.actor, action, id)
@@ -79,4 +87,49 @@ func retention(ctx context.Context, s scope, r *http.Request) (any, error) {
  FROM reports p LEFT JOIN deletion_tasks t USING(org_id,run_id)
  WHERE p.org_id=$1`, s.org).Scan(&active, &expired, &deleted, &quarantined, &unmanaged)
 	return map[string]int64{"active": active, "expired": expired, "deleted": deleted, "quarantined": quarantined, "unmanaged": unmanaged}, err
+}
+
+// An explicit JSON null is invalid. Omitted fields keep their prior value.
+func editProject(ctx context.Context, s scope, r *http.Request) (any, error) {
+	var body struct {
+		Name, Slug      json.RawMessage
+		ExpectedVersion int32
+	}
+	if decode(r, &body) != nil || body.ExpectedVersion < 1 || body.Name == nil && body.Slug == nil {
+		return nil, invalid
+	}
+	id := r.PathValue("id")
+	var name, key string
+	var version int32
+	if err := s.tx.QueryRow(ctx, "SELECT name,slug,version FROM projects WHERE org_id=$1 AND id=$2 FOR UPDATE", s.org, id).Scan(&name, &key, &version); err != nil {
+		return nil, err
+	}
+	if version != body.ExpectedVersion {
+		return nil, problem{409, "stale_project", "Reload the project and review changes."}
+	}
+	priorName, priorKey := name, key
+	if body.Name != nil {
+		name = ""
+		if json.Unmarshal(body.Name, &name) != nil || !projectName(name) {
+			return nil, invalid
+		}
+	}
+	if body.Slug != nil {
+		key = ""
+		if json.Unmarshal(body.Slug, &key) != nil || !slug.MatchString(key) {
+			return nil, invalid
+		}
+	}
+	if name == priorName && key == priorKey {
+		return project(ctx, s, r)
+	}
+	err := s.tx.QueryRow(ctx, "UPDATE projects SET name=$3,slug=$4 WHERE org_id=$1 AND id=$2 RETURNING version", s.org, id, name, key).Scan(&version)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return nil, problem{409, "slug_taken", "Choose another project slug."}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"id": id, "version": version, "name": name, "slug": key}, record(ctx, s, "project.updated", id)
 }

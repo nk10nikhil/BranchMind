@@ -129,6 +129,7 @@ func TestControl(t *testing.T) {
 	check(t, alice.request("POST", "projects", `{"name":"Code","slug":"new","extra":true}`, ""), 400)
 	check(t, alice.request("POST", "projects", `{"name":"Code","slug":"new"}`, ""), 201)
 	check(t, bob.request("POST", "projects", `{"name":"Code","slug":"new"}`, ""), 201)
+	checkProjectEdits(t, alice, bob, eng)
 	// Eight simultaneous submissions must reserve once.
 	var wg sync.WaitGroup
 	results := make(chan *httptest.ResponseRecorder, 8)

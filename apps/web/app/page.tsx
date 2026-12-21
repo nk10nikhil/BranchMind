@@ -11,6 +11,7 @@ import {
 } from "./client";
 import { HistorySearch, historyFilters } from "./history";
 import { Members } from "./members";
+import { ProjectEditor } from "./project-editor";
 import { Retention } from "./retention";
 import { Review } from "./review";
 import { verifiedDownload } from "./report";
@@ -303,7 +304,14 @@ function Dashboard({
   const [posting, setPosting] = useState(false);
   const [revision, setRevision] = useState(0);
   const [modal, setModal] = useState<
-    "members" | "project" | "run" | "commands" | "cancel" | "retry" | "replay"
+    | "edit"
+    | "members"
+    | "project"
+    | "run"
+    | "commands"
+    | "cancel"
+    | "retry"
+    | "replay"
   >();
   const box = useRef<HTMLDialogElement>(null);
   const key = useRef("");
@@ -536,6 +544,17 @@ function Dashboard({
           <p>Chromium · Paired response order · Synthetic data</p>
         </div>
         <div className="revs">
+          {canManage && project && (
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                setModal("edit");
+              }}
+            >
+              Edit project
+            </button>
+          )}
           <code>Base {revisions.baseSha.slice(0, 8)}</code>
           <span>→</span>
           <code>Candidate {revisions.headSha.slice(0, 8)}</code>
@@ -771,22 +790,36 @@ function Dashboard({
           Close
         </button>
         <h2 id="dialog-title">
-          {modal === "members"
-            ? "Team access"
-            : modal === "project"
-              ? "Add project"
-              : modal === "run"
-                ? "New comparison"
-                : modal === "cancel"
-                  ? "Cancel this run?"
-                  : modal === "retry"
-                    ? "Retry this run?"
-                    : modal === "replay"
-                      ? "Replay this finding?"
-                      : "Commands"}
+          {modal === "edit"
+            ? "Edit project"
+            : modal === "members"
+              ? "Team access"
+              : modal === "project"
+                ? "Add project"
+                : modal === "run"
+                  ? "New comparison"
+                  : modal === "cancel"
+                    ? "Cancel this run?"
+                    : modal === "retry"
+                      ? "Retry this run?"
+                      : modal === "replay"
+                        ? "Replay this finding?"
+                        : "Commands"}
         </h2>
         {modal && error && <p role="alert">{error}</p>}
-        {modal === "members" ? (
+        {modal === "edit" && project ? (
+          <ProjectEditor
+            initial={project}
+            org={org.id}
+            onSave={(edited) => {
+              setProjects((all) =>
+                all.map((p) => (p.id === edited.id ? edited : p)),
+              );
+              setProject((p) => (p?.id === edited.id ? edited : p));
+              setModal(undefined);
+            }}
+          />
+        ) : modal === "members" ? (
           <Members actor={actor} org={org} />
         ) : modal === "commands" ? (
           <div className="tools">

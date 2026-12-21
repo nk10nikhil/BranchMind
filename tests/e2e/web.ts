@@ -9,8 +9,15 @@ try {
   const context = await browser.newContext({ serviceWorkers: "block" });
   const page = await context.newPage();
   const errors: string[] = [];
+  let expectedEditConflict = false;
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
+    if (
+      expectedEditConflict &&
+      m.text().includes("409") &&
+      m.location().url.startsWith("http://127.0.0.1:8080/v1/projects/")
+    )
+      return;
     if (m.type() === "error" && !m.text().includes("401"))
       errors.push(m.text().slice(0, 240));
   });
@@ -121,6 +128,7 @@ try {
       }
     }
     if (a === "vera") {
+      assert.equal(await page.getByText("Edit project").count(), 0);
       assert.equal(await page.getByText("Team access").count(), 0);
       assert.equal(
         await page.getByRole("button", { name: "Report retention" }).count(),
@@ -459,6 +467,46 @@ try {
         await page.getByLabel("Slug").fill("separate");
         await click("Save project");
         await page.getByRole("heading", { name: "Separate project" }).waitFor();
+        // Both editors start on the same project version.
+        await click("Edit project");
+        await page.getByLabel("Project name").fill("Draft version");
+        const peer = await context.newPage();
+        await peer.goto(page.url());
+        await peer.getByRole("heading", { name: "Separate project" }).waitFor();
+        await peer.getByRole("button", { name: "Edit project" }).click();
+        await peer.getByLabel("Project name").fill("Other editor");
+        await peer.getByRole("button", { name: "Save changes" }).click();
+        await peer.getByRole("heading", { name: "Other editor" }).waitFor();
+        await peer.close();
+        expectedEditConflict = true;
+        const [conflict] = await Promise.all([
+          page.waitForResponse((r) => r.request().method() === "PATCH"),
+          click("Save changes"),
+        ]);
+        assert.equal(conflict.status(), 409);
+        await page.getByText(/Another edit was saved/).waitFor();
+        expectedEditConflict = false;
+        assert.equal(
+          await page.getByLabel("Project name").inputValue(),
+          "Draft version",
+        );
+        await click("Load saved version");
+        assert.equal(
+          await page.getByLabel("Project name").inputValue(),
+          "Other editor",
+        );
+        await page.getByLabel("Slug").fill("separate-updated");
+        await page.getByLabel("Project name").fill("Separate project");
+        await click("Save changes");
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+        await page.reload();
+        await page.getByRole("heading", { name: "Separate project" }).waitFor();
+        await click("Edit project");
+        assert.equal(
+          await page.getByLabel("Slug").inputValue(),
+          "separate-updated",
+        );
+        await page.keyboard.press("Escape");
         const mismatch = new URL(page.url());
         mismatch.searchParams.set("run", run);
         await page.goto(mismatch.href);
