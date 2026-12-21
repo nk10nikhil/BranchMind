@@ -19,3 +19,6 @@ No measured capacity at baseline. Compare against section 11 of the specificatio
 | 20 | 60 | 993 / 1032 / 1037 | 13.71 | 2542 | 295296 | 381120 |
 
 Peak RSS is cumulative for Node and excludes renderer processes. Samples include fresh context setup, replay and teardown. This exercise excludes API admission, full discovery, VM startup, storage and network transfer. It does not establish sustained throughput, fairness or a hosted SLO. See the [separate seven-family benchmark](benchmarks/arena.md).
+
+## Project history predicates
+On 2026-12-21, make profile generated 200,000 runs and one million events under PostgreSQL 18.7, 128 MiB shared buffers. Single EXPLAIN ANALYZE samples with row security active on a 100,000-run project took 0.244 ms for a deep cursor, 0.103 ms for the latest 16 blocking runs by author and UTC day, and 43.299 ms for a literal substring that matched nothing. The latter examined all 100,000 project rows. Input limits, explicit search submission, keyset paging and a request deadline bound the interface. Substring search remains linear. Repeat with real distributions and concurrent users before choosing an additional text index. These measurements omit the full API request and browser rendering.

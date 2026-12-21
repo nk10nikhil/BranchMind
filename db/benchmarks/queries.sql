@@ -15,6 +15,18 @@ SELECT r.id,r.project_id,r.status,r.verdict,r.base_sha,r.head_sha,r.seed,r.budge
 FROM runs r LEFT JOIN reports p ON p.org_id=r.org_id AND p.run_id=r.id AND p.expires_at>now()
 WHERE r.org_id=:'org' AND r.project_id=:'project' AND (r.created_at,r.id)<(:'stamp',:'run')
 ORDER BY r.created_at DESC,r.id DESC LIMIT 26;
+\echo Blocking verdict with author and UTC date
+EXPLAIN (ANALYZE,BUFFERS,COSTS,FORMAT TEXT)
+SELECT r.id FROM runs r WHERE r.org_id=:'org' AND r.project_id=:'project'
+ AND r.verdict='blocking' AND r.actor_id=(SELECT id FROM users WHERE name='alice')
+ AND r.created_at>='2026-01-01T00:00:00Z' AND r.created_at<'2026-01-02T00:00:00Z'
+ORDER BY r.created_at DESC,r.id DESC LIMIT 16;
+\echo Absent literal history search
+EXPLAIN (ANALYZE,BUFFERS,COSTS,FORMAT TEXT)
+SELECT r.id FROM runs r WHERE r.org_id=:'org' AND r.project_id=:'project'
+ AND (strpos(r.id::text,'missing')>0 OR strpos(r.base_sha,'missing')>0 OR strpos(r.head_sha,'missing')>0
+   OR strpos(r.seed::text,'missing')>0 OR strpos(r.status,'missing')>0 OR strpos(r.verdict,'missing')>0)
+ORDER BY r.created_at DESC,r.id DESC LIMIT 16;
 \echo Events after sequence two
 EXPLAIN (ANALYZE,BUFFERS,COSTS,FORMAT TEXT)
 SELECT seq,status,created_at FROM run_events WHERE org_id=:'org' AND run_id=:'run' AND seq>2 ORDER BY seq LIMIT 100;

@@ -64,6 +64,7 @@ func TestReview(t *testing.T) {
 	if err := q.Publish(ctx, lease, "blocking", 5, evidence); err != nil {
 		t.Fatal(err)
 	}
+	checkHistory(t, owner, viewer, other, id)
 	check(t, other.request("GET", list, "", ""), 404)
 	check(t, viewer.request("GET", list, "", ""), 403)
 	check(t, viewer.request("GET", "runs/"+id+"/report", "", ""), 403)

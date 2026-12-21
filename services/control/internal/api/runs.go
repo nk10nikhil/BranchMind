@@ -217,6 +217,11 @@ func runs(ctx context.Context, s scope, r *http.Request) (any, error) {
 		query += "AND (r.created_at,r.id)<($4,$5) "
 		args = append(args, t, id)
 	}
+	filters, args, err := historyFilters(r.URL.RawQuery, s.role, args)
+	if err != nil {
+		return nil, err
+	}
+	query += filters
 	rows, err := s.tx.Query(ctx, query+"ORDER BY r.created_at DESC,r.id DESC LIMIT $3", args...)
 	if err != nil {
 		return nil, err

@@ -446,6 +446,58 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "filter",
+            "description": "Literal substring of the run ID, revision, seed, status or verdict.",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "in": "query",
+            "name": "author",
+            "description": "Exact display name of the submitting synthetic user.",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "in": "query",
+            "name": "verdict",
+            "description": "Exact verdict.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pass",
+                "blocking",
+                "review",
+                "incomplete"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "description": "UTC calendar date of run creation.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rule",
+            "description": "Requires evidence permission and an unexpired finding report.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "selected-city"
+              ]
+            }
           }
         ],
         "responses": {

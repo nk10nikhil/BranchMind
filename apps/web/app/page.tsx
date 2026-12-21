@@ -9,6 +9,7 @@ import {
   type Schema,
   type User,
 } from "./client";
+import { HistorySearch, historyFilters } from "./history";
 import { Members } from "./members";
 import { Review } from "./review";
 import { verifiedDownload } from "./report";
@@ -289,7 +290,11 @@ function Dashboard({
   const [audit, setAudit] = useState<Schema["AuditEvent"][]>();
   const [current, setCurrent] = useState<Schema["Run"]>();
   const [selected, setSelected] = useState(param("run"));
-  const [filter, setFilter] = useState(param("filter"));
+  const evidence = org.role !== "viewer";
+  const [filters, setFilters] = useState(() =>
+    historyFilters(new URL(location.href).searchParams, evidence),
+  );
+  const searching = Object.values(filters).some(Boolean);
   const [cursor, setCursor] = useState("");
   const [next, setNext] = useState("");
   const [pending, setPending] = useState(true);
@@ -361,7 +366,7 @@ function Dashboard({
             params: {
               header,
               path: { id },
-              query: { limit: 15, cursor: cursor || undefined },
+              query: { ...filters, limit: 15, cursor: cursor || undefined },
             },
           }),
           api.GET("/v1/organizations/{id}/usage", {
@@ -413,7 +418,7 @@ function Dashboard({
       refreshController.abort(new Error(`Refresh ${revision} superseded`));
       clearTimeout(timer);
     };
-  }, [project, selected, cursor, revision, org.id, header]);
+  }, [project, selected, cursor, revision, org.id, header, filters]);
   async function perform(fn: () => Promise<void>) {
     if (posting) return;
     setPosting(true);
@@ -483,11 +488,6 @@ function Dashboard({
     key.current = crypto.randomUUID();
     setModal("run");
   }
-  const filtered = runs.filter((r) =>
-    [r.id, r.status, r.verdict, r.headSha, r.baseSha, String(r.seed)].some(
-      (x) => x.includes(filter.trim().toLowerCase()),
-    ),
-  );
   const controls = (
     <>
       {canRun && project && (
@@ -568,14 +568,15 @@ function Dashboard({
             </option>
           ))}
         </select>
-        <input
-          type="search"
-          aria-label="Filter this page"
-          placeholder="Filter by revision, verdict or seed"
-          value={filter}
-          onChange={(e) => {
-            setFilter(e.target.value);
-            update("filter", e.target.value);
+        <HistorySearch
+          filters={filters}
+          evidence={evidence}
+          apply={(value) => {
+            setPending(true);
+            setCursor("");
+            setNext("");
+            setFilters(value);
+            pick("");
           }}
         />
         <button type="button" onClick={refresh}>
@@ -591,12 +592,14 @@ function Dashboard({
       <section className="history" aria-label="Run history">
         {pending ? (
           <p role="status">Loading comparisons…</p>
-        ) : !filtered.length ? (
+        ) : !runs.length ? (
           <div className="empty">
-            <h2>{filter ? "No matching comparisons" : "No comparisons yet"}</h2>
+            <h2>
+              {searching ? "No matching comparisons" : "No comparisons yet"}
+            </h2>
             <p>
-              {filter
-                ? "Clear the filter or try another page."
+              {searching
+                ? "Clear filters or change your search."
                 : canRun
                   ? "Start a comparison to explore response timing."
                   : "An engineer can start the first comparison."}
@@ -614,7 +617,7 @@ function Dashboard({
               </tr>
             </thead>
             <tbody>
-              {filtered.map((r) => (
+              {runs.map((r) => (
                 <tr key={r.id} className={r.id === selected ? "chosen" : ""}>
                   <td>
                     <button type="button" onClick={() => pick(r.id)}>

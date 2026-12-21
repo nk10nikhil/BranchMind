@@ -898,6 +898,16 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string;
+                /** @description Literal substring of the run ID, revision, seed, status or verdict. */
+                filter?: string;
+                /** @description Exact display name of the submitting synthetic user. */
+                author?: string;
+                /** @description Exact verdict. */
+                verdict?: "pass" | "blocking" | "review" | "incomplete";
+                /** @description UTC calendar date of run creation. */
+                date?: string;
+                /** @description Requires evidence permission and an unexpired finding report. */
+                rule?: "selected-city";
             };
             header: {
                 "X-Organization-ID": components["parameters"]["org"];

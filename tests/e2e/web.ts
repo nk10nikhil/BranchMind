@@ -19,6 +19,7 @@ try {
   await mkdir(".branchmind/screens", { recursive: true });
   await page.goto("http://127.0.0.1:3000");
   let selectedRun = "";
+  let retriedRun = "";
   const events = page.locator(".details ol");
   async function completeTimeline() {
     await events.getByText("completed", { exact: true }).waitFor();
@@ -235,6 +236,37 @@ try {
         await page
           .getByRole("button", { name: "Older", exact: true })
           .waitFor();
+        const search = page.getByRole("search", { name: "Project history" });
+        await search.getByText("More filters").click();
+        await search.getByLabel("Author").fill("alice");
+        await search
+          .getByRole("combobox", { name: "Verdict", exact: true })
+          .selectOption("blocking");
+        await search
+          .getByRole("combobox", { name: "Rule", exact: true })
+          .selectOption("selected-city");
+        await click("Search history");
+        const originalRow = page
+          .locator("tbody")
+          .getByText(selectedRun, { exact: true });
+        await originalRow.waitFor();
+        assert.deepEqual(
+          await page.locator("tbody tr button").allTextContents(),
+          [retriedRun, selectedRun],
+        );
+        await page.reload();
+        await originalRow.waitFor();
+        assert.equal(await search.getByLabel("Author").inputValue(), "alice");
+        await search.getByLabel("Search project history").fill("absent");
+        await click("Search history");
+        await page
+          .getByText("No matching comparisons", { exact: true })
+          .waitFor();
+        await click("Clear filters");
+        await page
+          .getByRole("button", { name: "Older", exact: true })
+          .waitFor();
+        assert.equal(new URL(page.url()).searchParams.has("author"), false);
         await click("Older");
         await click(selectedRun);
         await review.getByText("ruth · unresolved").waitFor();
@@ -401,6 +433,7 @@ try {
           .getByText("completed · blocking · 90s limit", { exact: true })
           .waitFor();
         await review.getByText("Unresolved", { exact: true }).waitFor();
+        retriedRun = await page.locator("tr.chosen button").innerText();
         await click(cancelled);
         await page
           .getByText("cancelled · incomplete · 90s limit", { exact: true })

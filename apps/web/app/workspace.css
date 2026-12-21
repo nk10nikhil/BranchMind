@@ -415,3 +415,42 @@ dialog h2 {
 .decision p {
   margin-top: 2px;
 }
+.filters {
+  align-items: flex-start;
+}
+.history-search {
+  flex: 1;
+  min-width: min(100%, 350px);
+}
+.history-search summary {
+  cursor: pointer;
+  color: var(--purple);
+  font-weight: 600;
+  margin-top: 8px;
+  width: fit-content;
+}
+.history-search label {
+  font-size: 13px;
+  margin: 8px 0;
+  min-width: 0;
+}
+.history-search input {
+  width: 100%;
+  min-width: 0;
+}
+.history-search input[type="search"] {
+  order: 0;
+  min-width: min(100%, 205px);
+}
+@media (max-width: 660px) {
+  .history-search {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .history-search label {
+    flex: 1 1 140px;
+  }
+  .history-search input[type="search"] {
+    flex-basis: 100%;
+  }
+}
