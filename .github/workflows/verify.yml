@@ -28,6 +28,8 @@ jobs:
         run: |
           export NEXT_TELEMETRY_DISABLED=1
           infra/local/with-postgres.sh scripts/journey.sh
+      - name: Verify mock GitHub delivery with the real local fixture worker
+        run: infra/local/with-postgres.sh --github-fixture
   control:
     runs-on: ubuntu-26.04
     timeout-minutes: 15

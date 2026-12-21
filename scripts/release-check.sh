@@ -86,6 +86,7 @@ run 'image inputs and native builds' scripts/images-check.sh
 for n in 1 2 3; do
   run "journey $n/3" make -j1 journey
 done
+run github-journey make -j1 github-journey
 run recovery make -j1 recovery
 run load-test make -j1 load-test
 run clean make -j1 clean

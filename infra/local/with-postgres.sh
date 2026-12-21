@@ -55,4 +55,11 @@ SQL
 psql -Xq -v ON_ERROR_STOP=1 -U bm_migrate -f db/seeds/local.sql
 printf '*:5432:branchmind_local:bm_api:%s\n*:5432:branchmind_local:bm_scheduler:%s\n' "$api" "$scheduler" > "$PGPASSFILE"
 unset api scheduler
-"$@"
+# The fixture integration test owns setup and checks settlement directly.
+# Its temporary cluster never runs a service with migration privileges.
+if [[ $# == 1 && "$1" == --github-fixture ]]; then
+  printf '*:5432:branchmind_local:bm_migrate:%s\n' "$(< "$BM_CLUSTER/migration")" >> "$PGPASSFILE"
+  scripts/github-journey.sh --in-cluster
+else
+  "$@"
+fi

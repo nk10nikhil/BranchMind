@@ -50,7 +50,8 @@ trees and reports stay in the source checkout.
    clusters. Verify local source provenance and run the native image input checks.
 5. Run `make journey` three times. Each run starts new services and a fresh
    database, checks the browser workflow and exercises the API smoke path.
-6. Run the worker interruption drill, paired browser load tiers, clean the clone's TypeScript caches
+6. Run `make github-journey` with a real local worker and a mock provider.
+7. Run the worker interruption drill, paired browser load tiers, clean the clone's TypeScript caches
    and check the revision and Git status in both directories again.
 
 The first failure stops the run and identifies its stage. Review the log, fix
