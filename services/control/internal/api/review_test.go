@@ -66,6 +66,28 @@ func TestReview(t *testing.T) {
 	}
 	check(t, other.request("GET", list, "", ""), 404)
 	check(t, viewer.request("GET", list, "", ""), 403)
+	check(t, viewer.request("GET", "runs/"+id+"/report", "", ""), 403)
+	t.Run("report metadata requires evidence access", func(t *testing.T) {
+		for _, c := range []client{viewer, owner, engineer, reviewer} {
+			detail := check(t, c.request("GET", "runs/"+id, "", ""), 200)
+			history := check(t, c.request("GET", "projects/"+c.project+"/runs", "", ""), 200)["items"].([]any)
+			if len(history) != 1 {
+				t.Fatal("expected one run summary")
+			}
+			for route, summary := range map[string]map[string]any{"detail": detail, "history": history[0].(map[string]any)} {
+				if summary["id"] != id || summary["verdict"] != "blocking" {
+					t.Errorf("%s lost the permitted summary", route)
+				}
+				report, present := summary["reportId"]
+				if c == viewer && present {
+					t.Errorf("%s disclosed the report identifier to a viewer", route)
+				}
+				if c != viewer && report != evidence.ID {
+					t.Errorf("%s lost the report identifier for an evidence reader", route)
+				}
+			}
+		}
+	})
 	items := check(t, reviewer.request("GET", list, "", ""), 200)["items"].([]any)
 	if len(items) != 1 {
 		t.Fatal("missing finding")

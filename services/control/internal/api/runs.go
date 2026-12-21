@@ -74,7 +74,7 @@ func (a *API) linked(replay bool) handler {
 				return nil, err
 			}
 		}
-		parent, err := scanRun(s.tx.QueryRow(ctx, selectRun+"WHERE r.org_id=$1 AND r.id=$2 AND r.policy_version=1", s.org, src.RunID))
+		parent, err := s.scanRun(s.tx.QueryRow(ctx, selectRun+"WHERE r.org_id=$1 AND r.id=$2 AND r.policy_version=1", s.org, src.RunID))
 		if err != nil {
 			return nil, err
 		}
@@ -171,13 +171,16 @@ const selectRun = `SELECT r.id,r.project_id,r.status,r.verdict,r.base_sha,r.head
   FROM runs r LEFT JOIN run_links l ON (l.org_id,l.run_id)=(r.org_id,r.id)
   LEFT JOIN reports p ON p.org_id=r.org_id AND p.run_id=r.id AND p.expires_at>now() `
 
-func scanRun(r pgx.Row) (run, error) {
+func (s scope) scanRun(r pgx.Row) (run, error) {
 	var item run
 	err := r.Scan(&item.ID, &item.Project, &item.Status, &item.Verdict, &item.Base, &item.Head, &item.Seed, &item.Budget, &item.Created, &item.Report, &item.Parent, &item.Operation)
+	if !authorized(s.role, "evidence") {
+		item.Report = ""
+	}
 	return item, err
 }
 func getRun(ctx context.Context, s scope, r *http.Request) (any, error) {
-	return scanRun(s.tx.QueryRow(ctx, selectRun+"WHERE r.org_id=$1 AND r.id=$2", s.org, r.PathValue("id")))
+	return s.scanRun(s.tx.QueryRow(ctx, selectRun+"WHERE r.org_id=$1 AND r.id=$2", s.org, r.PathValue("id")))
 }
 func runs(ctx context.Context, s scope, r *http.Request) (any, error) {
 	project := r.PathValue("id")
@@ -218,7 +221,7 @@ func runs(ctx context.Context, s scope, r *http.Request) (any, error) {
 	defer rows.Close()
 	list := make([]run, 0, n+1)
 	for rows.Next() {
-		item, err := scanRun(rows)
+		item, err := s.scanRun(rows)
 		if err != nil {
 			return nil, err
 		}
