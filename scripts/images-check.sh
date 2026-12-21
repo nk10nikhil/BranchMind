@@ -32,6 +32,14 @@ for tag in latest 'sha256:bad' 'image:v1'; do
   infra/images/control-smoke.sh bm-local-00000000000000000000 "$digest" "$tag" "$digest" 2>/dev/null || status=$?
   test "$status" -eq 2
 done
+# An attested manifest list has no top-level configuration hash.
+hex="${digest#sha256:}"
+for entry in "blobs/sha256/$hex" "$hex.json"; do
+  test "$(jq -nr --arg path "$entry" '[{Config:$path}]' | jq -er -f scripts/image-config.jq)" = "$digest"
+done
+for bad in '[]' '[{}]' '[{},{}]' '[{"Config":"../config.json"}]' '[{"Config":"blobs/sha256/bad"}]'; do
+  if jq -er -f scripts/image-config.jq <<<"$bad" 2>/dev/null; then exit 1; fi
+done
 reject() {
   local status=0
   env -i PATH="$PATH" "$@" >/dev/null 2>&1 || status=$?

@@ -17,7 +17,7 @@ docker version
 [[ "$(docker version -f '{{.Server.Os}}/{{.Server.Arch}}')" == linux/amd64 ]] || { echo 'Linux amd64 required' >&2; exit 1; }
 export GIT_NO_REPLACE_OBJECTS=1
 revision="$(git rev-parse --verify HEAD)"
-git diff --quiet "$revision" -- scripts/images.sh scripts/provenance.ts || {
+git diff --quiet "$revision" -- scripts/images.sh scripts/provenance.ts scripts/image-config.jq || {
   echo 'Use the reviewed image scripts from the target commit.' >&2
   exit 2
 }
@@ -60,7 +60,6 @@ inspect_set() {
   local target config id
   records=()
   for target in "${targets[@]}"; do
-    config="$(jq -er '."containerimage.config.digest" | select(test("^sha256:[a-f0-9]{64}$"))' "$scratch/$target.json")"
     id="$(docker image inspect "$prefix-$target" | jq -er --arg rev "$revision" --arg role "$target" \
       --slurpfile meta "$scratch/$target.json" '
       .[0] | select(.Config.User=="65532:65532" and .Os=="linux" and .Architecture=="amd64"
@@ -68,6 +67,15 @@ inspect_set() {
         and .Config.Entrypoint==["/usr/local/bin/branchmind-local",$role]
         and (.Id==$meta[0]["containerimage.config.digest"] or .Id==$meta[0]["containerimage.digest"])) |
       .Id | select(test("^sha256:[a-f0-9]{64}$"))')"
+    # A multi-platform descriptor can include an attestation manifest.
+    # In that case BuildKit omits the top-level config digest. Resolve it
+    # from the image already matched to the immutable build descriptor.
+    if jq -e 'has("containerimage.config.digest")' "$scratch/$target.json" >/dev/null; then
+      config="$(jq -er '."containerimage.config.digest" | strings | select(test("^sha256:[a-f0-9]{64}$"))' "$scratch/$target.json")"
+    else
+      config="$(timeout 150 docker image save --platform linux/amd64 "$id" |
+        tar -xOf - manifest.json | jq -er -f scripts/image-config.jq)"
+    fi
     ids[$target]="$id"
     records+=("$target=$id@$config")
   done

@@ -38,7 +38,7 @@ The statement is marked `local-rehearsal`. It demonstrates integrity under a cal
 
 ## Image evidence
 
-[Local packaging](images.md) extends the source statement to version 2. It uses a temporary Git archive for the build context and a separate build record for each of api, cli, coordinator, migrate, web and worker. The signed `dockerImages` map contains the local Docker ID and BuildKit image configuration digest for each role. These checks require a trusted local Docker daemon.
+[Local packaging](images.md) extends the source statement to version 2. It uses a temporary Git archive for the build context and a separate build record for each of api, cli, coordinator, migrate, web and worker. The signed `dockerImages` map contains the local Docker ID and image configuration digest for each role. When an attested image index omits the top-level configuration digest, the verifier streams the matched image by ID from the local daemon, reads only manifest.json and requires a single digest-named configuration. These checks require a trusted local Docker daemon.
 
 The builder accepts `build-images REVISION DIRECTORY` followed by six arguments shaped like `ROLE=sha256:LOCAL_ID@sha256:CONFIG_DIGEST`. Each hash is 64 lowercase hexadecimal digits. The verifier accepts `verify-images REVISION DIRECTORY SIGNER` with six freshly inspected arguments. The tools sort by role and reject unknown roles, duplicate entries, repeated IDs or config digests, mutable tags and partial sets. The verifier also rejects a source-only statement when image evidence is requested and vice versa.
 
