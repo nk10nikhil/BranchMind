@@ -17,6 +17,7 @@ import (
 
 type fakeProvider struct {
 	listing                          any
+	losePatch                        bool
 	t                                *testing.T
 	key                              *rsa.PrivateKey
 	d                                Delivery
@@ -75,7 +76,7 @@ func (f *fakeProvider) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		checks := []any{}
 		if f.state != "" {
-			checks = append(checks, map[string]any{"id": 45, "external_id": f.d.ID, "head_sha": f.d.Head, "status": f.state})
+			checks = append(checks, map[string]any{"id": 45, "external_id": f.d.ID, "head_sha": f.d.Head, "status": f.state, "conclusion": f.conclusion, "details_url": f.details})
 		}
 		return response(map[string]any{"total_count": len(checks), "check_runs": checks})
 	case "POST /repos/test/renamed/check-runs":
@@ -97,7 +98,10 @@ func (f *fakeProvider) RoundTrip(r *http.Request) (*http.Response, error) {
 		f.patches++
 		f.state = data["status"]
 		f.conclusion = data["conclusion"]
-		return response(map[string]any{"id": 45, "head_sha": f.d.Head, "conclusion": f.conclusion})
+		if f.losePatch {
+			return nil, fmt.Errorf("lost PATCH response")
+		}
+		return response(map[string]any{"id": 45, "head_sha": f.d.Head, "conclusion": f.conclusion, "details_url": f.details, "status": f.state, "external_id": f.d.ID})
 	}
 	t.Fatal("unplanned request")
 	return nil, ErrDenied
@@ -118,11 +122,12 @@ func TestMockCheckLifecycle(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			var prior intent
 			dispatch := func() error {
 				return c.dispatch(t.Context(), d, f, func(context.Context, Delivery, Preview, Preview) (Outcome, error) {
 					f.compares++
 					return Outcome{Verdict: "blocking"}, nil
-				}, publication{check: func(context.Context) error { return nil }})
+				}, publication{check: func(context.Context) error { return nil }, prior: prior, record: func(_ context.Context, i intent) error { prior = i; return nil }})
 			}
 			switch scenario {
 			case "rate limit":
@@ -169,6 +174,7 @@ func TestAmbiguousCheckListsCannotPublish(t *testing.T) {
 	for i, listing := range []any{
 		map[string]any{}, map[string]any{"check_runs": []any{}}, map[string]any{"total_count": 0}, map[string]any{"total_count": 0, "check_runs": nil}, map[string]any{"total_count": 1, "check_runs": []any{map[string]any{}}},
 		map[string]any{"total_count": 2, "check_runs": []any{existing, existing}},
+		map[string]any{"total_count": 1, "check_runs": []any{existing}},
 	} {
 		f := &fakeProvider{t: t, key: key, d: d, listing: listing}
 		c, err := NewClient(f, key, "client", 18, 23, 71)

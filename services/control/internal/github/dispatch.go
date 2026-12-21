@@ -107,6 +107,12 @@ func (b Batch) DispatchOne(ctx context.Context, resolve Routes) error {
 			}
 			return saved, nil
 		}
-		return route.Client.dispatch(ctx, w.Delivery, route.Previews, compare, publication{check: check, origin: route.ReportOrigin, project: w.Project})
+		prior, err := b.publication(ctx, w, nil)
+		if err != nil {
+			return err
+		}
+		return route.Client.dispatch(ctx, w.Delivery, route.Previews, compare, publication{check: check, origin: route.ReportOrigin, project: w.Project, prior: prior,
+			record: func(ctx context.Context, i intent) error { _, err := b.publication(ctx, w, &i); return err },
+		})
 	})
 }

@@ -101,7 +101,7 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, scenario := range []string{"complete", "passed", "missing", "rejected", "unknown", "forged", "expired", "different", "interrupted", "waiting", "revoked"} {
+	for i, scenario := range []string{"complete", "passed", "missing", "rejected", "unknown", "forged", "expired", "different", "interrupted", "waiting", "patch lost", "revoked"} {
 		t.Run(scenario, func(t *testing.T) {
 			d := Delivery{ID: fmt.Sprintf("acbd30c9-5649-466c-a529-%012d", i), Installation: 18, Repository: 23, Action: "opened", Number: 4, Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40)}
 			if _, err := admin.Exec(ctx, `INSERT INTO webhook_receipts(org_id,project_id,delivery_id,installation_id,repository_id,payload_digest) VALUES ($1,$2,$3,18,23,sha256($4))`, org, project, d.ID, []byte(d.ID)); err != nil {
@@ -110,7 +110,7 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 			if _, err := admin.Exec(ctx, `INSERT INTO github_outbox(org_id,delivery_id,pr_number,event_action,base_sha,head_sha) VALUES ($1,$2,4,'opened',$3,$4)`, org, d.ID, d.Base, d.Head); err != nil {
 				t.Fatal(err)
 			}
-			f := &fakeProvider{t: t, key: key, d: d}
+			f := &fakeProvider{t: t, key: key, d: d, details: "https://reports.example.invalid/"}
 			c, err := NewClient(f, key, "client", 18, 23, 71)
 			if err != nil {
 				t.Fatal(err)
@@ -125,7 +125,8 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 			}
 			var claimed Work
 			runID := fmt.Sprintf("22326478-3ada-4f61-83de-%012d", i)
-			if scenario == "complete" || scenario == "passed" || scenario == "interrupted" || scenario == "waiting" {
+			if scenario == "complete" || scenario == "passed" || scenario == "interrupted" || scenario == "waiting" || scenario == "patch lost" {
+				f.losePatch = scenario == "patch lost"
 				f.details = "https://reports.example.invalid/?project=" + project + "&run=" + runID
 			}
 			complete := func() string {
@@ -216,6 +217,34 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 				return Route{Client: c, Previews: p, ReportOrigin: "https://reports.example.invalid", Compare: compare}, nil
 			}
 			err = batch.DispatchOne(ctx, route)
+			if scenario == "patch lost" {
+				if !errors.Is(err, ErrProvider) || f.patches != 1 {
+					t.Fatal("expected lost PATCH response", err)
+				}
+				retry := func() error {
+					if _, err := admin.Exec(ctx, "UPDATE github_outbox SET available_at=now() WHERE org_id=$1 AND delivery_id=$2 AND state='pending'", org, d.ID); err != nil {
+						t.Fatal(err)
+					}
+					return batch.DispatchOne(ctx, route)
+				}
+				details := f.details
+				f.conclusion = "success"
+				if !errors.Is(retry(), ErrProvider) {
+					t.Fatal("settled a mismatched conclusion")
+				}
+				f.conclusion = "failure"
+				f.details = "https://reports.example.invalid/"
+				if !errors.Is(retry(), ErrProvider) {
+					t.Fatal("settled mismatched details")
+				}
+				f.details = details
+				f.listing = map[string]any{"total_count": 0, "check_runs": []any{}}
+				if !errors.Is(retry(), ErrProvider) || f.posts != 1 {
+					t.Fatal("recreated a Check on an inconclusive listing")
+				}
+				f.listing = nil
+				err = retry()
+			}
 			if scenario == "interrupted" || scenario == "waiting" {
 				retry := func() error {
 					if _, err := admin.Exec(ctx, "UPDATE github_outbox SET available_at=now() WHERE org_id=$1 AND delivery_id=$2 AND state='pending'", org, d.ID); err != nil {
@@ -244,7 +273,7 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 			if err != nil || f.posts != 1 || f.patches != 1 {
 				t.Fatal("unexpected publication", err)
 			}
-			if scenario == "complete" || scenario == "interrupted" || scenario == "waiting" {
+			if scenario == "patch lost" || scenario == "complete" || scenario == "interrupted" || scenario == "waiting" {
 				if f.conclusion != "failure" || f.compares != 1 {
 					t.Fatal("lost blocking verdict")
 				}

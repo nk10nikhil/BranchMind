@@ -195,6 +195,8 @@ type Compare func(context.Context, Delivery, Preview, Preview) (Outcome, error)
 type publication struct {
 	check           func(context.Context) error
 	origin, project string
+	prior           intent
+	record          func(context.Context, intent) error
 }
 
 func (c *Client) dispatch(ctx context.Context, d Delivery, resolver Resolver, compare Compare, pub publication) error {
@@ -212,10 +214,12 @@ func (c *Client) dispatch(ctx context.Context, d Delivery, resolver Resolver, co
 	var list struct {
 		Total *int `json:"total_count"`
 		Items []struct {
-			ID       int64
-			External string `json:"external_id"`
-			Head     string `json:"head_sha"`
-			Status   string
+			ID         int64
+			External   string `json:"external_id"`
+			Head       string `json:"head_sha"`
+			Status     string
+			Conclusion string
+			Details    string `json:"details_url"`
 		} `json:"check_runs"`
 	}
 	if err = c.call(ctx, "GET", path+"/commits/"+d.Head+"/check-runs?check_name=BranchMind&filter=all&per_page=100&app_id="+strconv.FormatInt(c.appID, 10), nil, &list); err != nil {
@@ -238,9 +242,15 @@ func (c *Client) dispatch(ctx context.Context, d Delivery, resolver Resolver, co
 		}
 		id = v.ID
 		completed = v.Status == "completed"
+		if completed && expected(id, v.Conclusion, v.Details) != pub.prior {
+			return ErrProvider
+		}
+	}
+	if pub.prior.ID != 0 && pub.prior.ID != id {
+		return ErrProvider
 	}
 	if completed {
-		return nil
+		return pub.check(ctx)
 	}
 	if id == 0 {
 		var check struct {
@@ -297,8 +307,16 @@ func (c *Client) dispatch(ctx context.Context, d Delivery, resolver Resolver, co
 		ID         int64
 		Head       string `json:"head_sha"`
 		Conclusion string
+		Status     string
+		External   string `json:"external_id"`
+		Details    string `json:"details_url"`
 	}
 	patch := map[string]string{"status": "completed", "conclusion": result.Conclusion}
+	if !verified && pub.origin != "" {
+		// Pin the public landing page explicitly instead of relying on an
+		// installation-specific default for a missing details_url.
+		patch["details_url"] = pub.origin + "/"
+	}
 	if verified && pub.origin != "" {
 		if !deliveryID.MatchString(outcome.Run) || !deliveryID.MatchString(pub.project) || !site.MatchString(pub.origin) {
 			return ErrDenied
@@ -308,11 +326,21 @@ func (c *Client) dispatch(ctx context.Context, d Delivery, resolver Resolver, co
 	if err = pub.check(ctx); err != nil {
 		return err
 	}
+	want := expected(id, result.Conclusion, patch["details_url"])
+	if pub.record == nil {
+		return ErrDenied
+	}
+	if err = pub.record(ctx, want); err != nil {
+		return err
+	}
+	if err = pub.check(ctx); err != nil {
+		return err
+	}
 	err = c.call(ctx, "PATCH", fmt.Sprintf("%s/check-runs/%d", path, id), patch, &updated)
 	if err != nil {
 		return err
 	}
-	if updated.ID != id || updated.Head != d.Head || updated.Conclusion != result.Conclusion {
+	if updated.Status != "completed" || updated.External != d.ID || updated.Head != d.Head || expected(updated.ID, updated.Conclusion, updated.Details) != want {
 		return ErrProvider
 	}
 	return nil
