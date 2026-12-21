@@ -48,7 +48,71 @@ try {
         ),
       true,
     );
+    if (a === "alice") {
+      const target = await browser.newContext({ serviceWorkers: "block" });
+      try {
+        const targetPage = await target.newPage();
+        await targetPage.goto("http://127.0.0.1:3000");
+        await targetPage.getByLabel("Test identity").selectOption("vera");
+        await targetPage
+          .getByRole("button", { name: "Open workspace →" })
+          .click();
+        await targetPage
+          .getByRole("heading", { name: "Address demo" })
+          .waitFor();
+        await page.setViewportSize({ width: 360, height: 800 });
+        await page.getByLabel("Theme").selectOption("dark");
+        await click("Team access");
+        const dialog = page.getByRole("dialog", { name: "Team access" });
+        const role = dialog.getByRole("combobox", {
+          name: "Role for vera",
+          exact: true,
+        });
+        await role.waitFor();
+        assert.equal(await dialog.getByLabel("Role for alice").count(), 0);
+        await role.selectOption("reviewer");
+        await click("Cancel change");
+        assert.equal(await role.inputValue(), "viewer");
+        await role.selectOption("reviewer");
+        await dialog.getByText(/Change vera from viewer to reviewer/).waitFor();
+        assert.ok(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth));
+        await page.screenshot({
+          path: ".branchmind/screens/team-360-dark.png",
+        });
+        const result = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+          .analyze();
+        assert.deepEqual(
+          result.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+          [],
+        );
+        await click("Confirm role change");
+        await dialog
+          .getByText("vera is now a reviewer.", { exact: true })
+          .waitFor();
+        assert.ok(
+          await role.evaluate((e) => e === document.activeElement),
+          "Saved role must restore focus",
+        );
+        await targetPage.reload();
+        await targetPage.getByLabel("Test identity").waitFor();
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await page.screenshot({
+          path: ".branchmind/screens/team-1280-dark.png",
+        });
+        await role.selectOption("viewer");
+        await click("Confirm role change");
+        await dialog
+          .getByText("vera is now a viewer.", { exact: true })
+          .waitFor();
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+      } finally {
+        await target.close();
+      }
+    }
     if (a === "vera") {
+      assert.equal(await page.getByText("Team access").count(), 0);
       assert.equal(await page.getByText("+ New comparison").count(), 0);
       await click(selectedRun);
       await page

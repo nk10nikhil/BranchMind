@@ -1,9 +1,11 @@
 "use client";
 import { useCallback, useMemo, useEffect, useRef, useState } from "react";
 import { api, reason, unwrap, write, type Schema, type User } from "./client";
+import { Members } from "./members";
 import { Review } from "./review";
 import { verifiedDownload } from "./report";
 type Workspace = {
+  actor: string;
   org: Schema["Organization"];
   name: string;
   projects: Schema["Project"][];
@@ -45,7 +47,7 @@ export default function Home() {
         );
       const me = await api.GET("/v1/me");
       if (!user && me.response.status === 401) return;
-      const name = unwrap(me).name;
+      const { name, id: actor } = unwrap(me);
       const org = unwrap(await api.GET("/v1/organizations")).items[0];
       if (!org) throw Error("No organization membership.");
       const projects = unwrap(
@@ -54,7 +56,7 @@ export default function Home() {
         }),
       ).items;
       const revisions = unwrap(await api.GET("/v1/revisions"));
-      setWorkspace({ org, name, projects, revisions });
+      setWorkspace({ actor, org, name, projects, revisions });
     } catch (e) {
       setMessage(reason(e));
     } finally {
@@ -137,7 +139,7 @@ export default function Home() {
               response changes the submitted city.
             </p>
             <label>
-              Test identity
+              Test identity · initial role
               <select
                 value={user}
                 onChange={(e) => setUser(e.target.value as User)}
@@ -234,7 +236,13 @@ function Timeline({
     </ol>
   );
 }
-function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
+function Dashboard({
+  actor,
+  name,
+  org,
+  projects: initial,
+  revisions,
+}: Workspace) {
   const [projects, setProjects] = useState(initial);
   const [project, setProject] = useState(
     () => initial.find((p) => p.id === param("project")) ?? initial[0],
@@ -252,7 +260,7 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
   const [posting, setPosting] = useState(false);
   const [revision, setRevision] = useState(0);
   const [modal, setModal] = useState<
-    "project" | "run" | "commands" | "cancel" | "retry" | "replay"
+    "members" | "project" | "run" | "commands" | "cancel" | "retry" | "replay"
   >();
   const box = useRef<HTMLDialogElement>(null);
   const key = useRef("");
@@ -448,6 +456,17 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
       {canRun && project && (
         <button type="button" className="primary" onClick={newRun}>
           + New comparison
+        </button>
+      )}
+      {canManage && (
+        <button
+          type="button"
+          onClick={() => {
+            setError("");
+            setModal("members");
+          }}
+        >
+          Team access
         </button>
       )}
       {canManage && (
@@ -710,20 +729,24 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
           Close
         </button>
         <h2 id="dialog-title">
-          {modal === "project"
-            ? "Add project"
-            : modal === "run"
-              ? "New comparison"
-              : modal === "cancel"
-                ? "Cancel this run?"
-                : modal === "retry"
-                  ? "Retry this run?"
-                  : modal === "replay"
-                    ? "Replay this finding?"
-                    : "Commands"}
+          {modal === "members"
+            ? "Team access"
+            : modal === "project"
+              ? "Add project"
+              : modal === "run"
+                ? "New comparison"
+                : modal === "cancel"
+                  ? "Cancel this run?"
+                  : modal === "retry"
+                    ? "Retry this run?"
+                    : modal === "replay"
+                      ? "Replay this finding?"
+                      : "Commands"}
         </h2>
         {modal && error && <p role="alert">{error}</p>}
-        {modal === "commands" ? (
+        {modal === "members" ? (
+          <Members actor={actor} org={org} />
+        ) : modal === "commands" ? (
           <div className="tools">
             {controls}
             <button

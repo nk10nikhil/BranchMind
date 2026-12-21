@@ -1,0 +1,44 @@
+.members {
+  clear: both;
+  overflow-wrap: anywhere;
+}
+.members ul {
+  padding: 0;
+  margin: 14px 0 0;
+  list-style: none;
+}
+.members li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.members li + li::before {
+  content: none;
+}
+.members .top span {
+  color: var(--muted);
+  padding: 9px 0;
+}
+.members select {
+  min-width: min(125px, 100%);
+}
+.members select:disabled,
+.members button:disabled {
+  cursor: not-allowed;
+}
+.members [role="alert"],
+.member-change p {
+  margin: 0 0 12px;
+}
+.members > [role="status"] {
+  color: var(--purple);
+  font-weight: 600;
+}
+.member-change {
+  background: var(--bg);
+  padding: 14px;
+  margin-top: 12px;
+  border-radius: 8px;
+}
+.member-change p {
+  color: var(--ink);
+}
