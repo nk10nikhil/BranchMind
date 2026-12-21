@@ -15,7 +15,16 @@ test("priority search discovers all six synthetic defects with clean controls", 
   const run = await runArena(undefined, ["priority"]);
   assert.equal(run.rows.length, 24);
   const totals = summarize(run.rows);
-  assert.equal(arenaExitCode(run), 0);
+  assert.equal(
+    arenaExitCode(run),
+    0,
+    JSON.stringify(
+      run.rows.filter(
+        (row) =>
+          row.verdict !== (row.variant === "broken" ? "confirmed" : "passed"),
+      ),
+    ),
+  );
   const markdown = arenaMarkdown(run);
   assert.match(markdown, /priority \| 6\/6 \| 18\/18/);
   assert.equal(
