@@ -33,6 +33,14 @@ type Lease struct {
 }
 type Queue struct{ Pool *pgxpool.Pool }
 
+// Serialize with a competing delivery writer. Re-check retirement in a
+// separate SQL statement after the lock wait to see the committed update.
+func lockDelivery(ctx context.Context, tx pgx.Tx, l Lease) error {
+	_, err := tx.Exec(ctx, `SELECT 1 FROM github_comparisons c JOIN github_outbox g USING(org_id,delivery_id)
+             WHERE (c.org_id,c.run_id)=($1,$2) AND c.service_owned FOR SHARE OF g`, l.OrgID, l.RunID)
+	return err
+}
+
 func (q Queue) Claim(ctx context.Context) (Lease, error) {
 	var l Lease
 	err := pgx.BeginFunc(ctx, q.Pool, func(tx pgx.Tx) error {
@@ -49,6 +57,7 @@ func (q Queue) Claim(ctx context.Context) (Lease, error) {
     LEFT JOIN run_links l ON (l.org_id,l.run_id)=(j.org_id,j.run_id) AND l.source_finding_id IS NOT NULL
     WHERE NOT j.done AND j.attempt IS NULL AND j.fence<3 AND j.available_at<=clock_timestamp()
       AND j.deadline>clock_timestamp()
+      AND NOT EXISTS (SELECT FROM retired_fixture_runs f WHERE (f.org_id,f.run_id)=(j.org_id,j.run_id))
       AND (SELECT count(*) FROM jobs WHERE NOT done AND attempt IS NOT NULL)<4
       AND (SELECT count(*) FROM jobs x WHERE NOT x.done AND x.attempt IS NOT NULL AND x.org_id=j.org_id)<q.slots
       AND NOT EXISTS (SELECT FROM jobs x JOIN runs y ON (x.org_id,x.run_id)=(y.org_id,y.id)
@@ -58,9 +67,14 @@ func (q Queue) Claim(ctx context.Context) (Lease, error) {
 		if err != nil {
 			return err
 		}
+		if err = lockDelivery(ctx, tx, l); err != nil {
+			return err
+		}
 		if err = tx.QueryRow(ctx, `UPDATE jobs SET fence=fence+1,attempt=gen_random_uuid(),
        lease_until=least(deadline,clock_timestamp()+interval '15 seconds')
-       WHERE org_id=$1 AND run_id=$2 AND deadline>clock_timestamp() RETURNING attempt,fence`, l.OrgID, l.RunID).Scan(&l.Attempt, &l.Fence); err != nil {
+       WHERE org_id=$1 AND run_id=$2 AND deadline>clock_timestamp()
+        AND NOT EXISTS (SELECT FROM retired_fixture_runs f WHERE (f.org_id,f.run_id)=($1,$2))
+       RETURNING attempt,fence`, l.OrgID, l.RunID).Scan(&l.Attempt, &l.Fence); err != nil {
 			return err
 		}
 		if sourceRun != "" {
@@ -91,7 +105,8 @@ func (q Queue) Claim(ctx context.Context) (Lease, error) {
 
 func (q Queue) Heartbeat(ctx context.Context, l Lease) error {
 	tag, err := q.Pool.Exec(ctx, `UPDATE jobs SET lease_until=least(deadline,clock_timestamp()+interval '15 seconds')
-   WHERE org_id=$1 AND run_id=$2 AND attempt=$3 AND fence=$4 AND lease_until>clock_timestamp() AND NOT done`,
+   WHERE org_id=$1 AND run_id=$2 AND attempt=$3 AND fence=$4 AND lease_until>clock_timestamp() AND NOT done
+      AND NOT EXISTS (SELECT FROM retired_fixture_runs f WHERE (f.org_id,f.run_id)=($1,$2))`,
 		l.OrgID, l.RunID, l.Attempt, l.Fence)
 	if err != nil {
 		return err
@@ -142,8 +157,12 @@ func (q Queue) Publish(ctx context.Context, l Lease, verdict string, units int, 
 		return errors.New("invalid outcome")
 	}
 	return pgx.BeginFunc(ctx, q.Pool, func(tx pgx.Tx) error {
+		if err := lockDelivery(ctx, tx, l); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, `UPDATE jobs SET done=true,attempt=NULL,lease_until=NULL
-      WHERE org_id=$1 AND run_id=$2 AND attempt=$3 AND fence=$4 AND lease_until>clock_timestamp() AND NOT done`,
+      WHERE org_id=$1 AND run_id=$2 AND attempt=$3 AND fence=$4 AND lease_until>clock_timestamp() AND NOT done
+      AND NOT EXISTS (SELECT FROM retired_fixture_runs f WHERE (f.org_id,f.run_id)=($1,$2))`,
 			l.OrgID, l.RunID, l.Attempt, l.Fence)
 		if err != nil {
 			return err

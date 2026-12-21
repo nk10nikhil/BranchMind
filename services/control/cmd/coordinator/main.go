@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/jackc/pgx/v5"
 	"github.com/nk10nikhil/BranchMind/services/control/internal/database"
+	"github.com/nk10nikhil/BranchMind/services/control/internal/github"
 	"github.com/nk10nikhil/BranchMind/services/control/internal/local"
 	"github.com/nk10nikhil/BranchMind/services/control/internal/scheduler"
 	"github.com/nk10nikhil/BranchMind/services/control/internal/telemetry"
@@ -77,6 +78,7 @@ func run() error {
 		return errors.New("BM_LOCAL_EXPIRY must be 0 or 1")
 	}
 	q := scheduler.Queue{Pool: p}
+	deliveries := github.Batch{Pool: p}
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)
@@ -108,6 +110,14 @@ func run() error {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
+			for range 8 {
+				if err := deliveries.CancelOrphan(ctx); err != nil {
+					if !errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil {
+						slog.Error("comparison cancellation failed")
+					}
+					break
+				}
+			}
 			for range 32 {
 				err = q.Recover(ctx)
 				if err != nil {

@@ -63,10 +63,26 @@ func (d Delivery) enqueue(ctx context.Context, tx pgx.Tx, org string) error {
   SELECT $1::uuid,$2::uuid,$3::integer,$4::text,$5,$6,$7::timestamptz,
    CASE WHEN $4='closed' OR EXISTS(
     SELECT FROM github_outbox g JOIN webhook_receipts w USING(org_id,delivery_id)
-    WHERE g.org_id=$1 AND g.pr_number=$3 AND g.event_action='closed'
+    WHERE g.org_id=$1 AND g.pr_number=$3
       AND w.installation_id=$8 AND w.repository_id=$9
-      AND ($7 IS NULL OR g.pr_updated_at >= $7)
+      AND ((g.event_action='closed' AND ($7 IS NULL OR g.pr_updated_at >= $7))
+         OR (g.pr_updated_at>$7 AND (g.base_sha,g.head_sha)<>($5,$6)))
    ) THEN 'superseded' ELSE 'pending' END`,
 		org, d.ID, d.Number, d.Action, d.Base, d.Head, d.updatedAt, d.Installation, d.Repository)
+	if err != nil || d.updatedAt == nil || d.Action == "closed" {
+		return err
+	}
+	// Intake already holds the per-repository PR lock. Only a strictly
+	// newer timestamp determines order. Equal timestamps still require the
+	// provider's current-PR check. Never fence work for a different repository.
+	_, err = tx.Exec(ctx, `UPDATE github_outbox old SET state='superseded',claim_id=NULL,lease_until=NULL
+ FROM webhook_receipts w, github_outbox fresh
+ WHERE (old.org_id,old.delivery_id)=(w.org_id,w.delivery_id)
+  AND (fresh.org_id,fresh.delivery_id)=($1,$2) AND fresh.state='pending'
+  AND (w.org_id,w.installation_id,w.repository_id)=($1,$3,$4)
+  AND old.pr_number=fresh.pr_number AND old.state='pending'
+  AND old.pr_updated_at<fresh.pr_updated_at
+  AND (old.base_sha,old.head_sha)<>(fresh.base_sha,fresh.head_sha)`,
+		org, d.ID, d.Installation, d.Repository)
 	return err
 }

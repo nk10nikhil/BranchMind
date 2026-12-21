@@ -52,12 +52,8 @@ func (b Batch) CancelOrphan(ctx context.Context) error {
 	return pgx.BeginFunc(ctx, b.Pool, func(tx pgx.Tx) error {
 		var org, id string
 		err := tx.QueryRow(ctx, `SELECT j.org_id,j.run_id
-  FROM github_comparisons c JOIN github_outbox g USING(org_id,delivery_id)
-  JOIN webhook_receipts w USING(org_id,project_id,delivery_id)
-  JOIN repository_bindings b USING(org_id,project_id,installation_id,repository_id)
-  JOIN jobs j USING(org_id,run_id)
-  JOIN runs r ON (r.org_id,r.project_id,r.id,r.actor_id)=(c.org_id,c.project_id,c.run_id,b.service_actor)
-  WHERE NOT j.done AND (NOT b.enabled OR g.state IN ('superseded','dead'))
+  FROM jobs j JOIN retired_fixture_runs USING(org_id,run_id)
+  WHERE NOT j.done
   ORDER BY j.deadline,j.run_id LIMIT 1 FOR UPDATE OF j SKIP LOCKED`).Scan(&org, &id)
 		if err != nil {
 			return err

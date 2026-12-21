@@ -92,6 +92,34 @@ func TestSignedLifecycle(t *testing.T) {
 	if err != nil || second.Action != "reopened" || second.Repository != 301 {
 		t.Fatalf("stale close cancelled a newer reopen: %v", err)
 	}
+	// A newer head invalidates a claimed revision. A late event cannot
+	// replace it. The same PR number in another repository stays independent.
+	push := func(repo, second int, head string) string {
+		return strings.Replace(pr(141, repo, 3, "synchronize", second), revisions.Head, head, 1)
+	}
+	newer := strings.Repeat("c", 40)
+	assert(21, "pull_request", push(301, 8, newer), 202)
+	if err = batch.Finish(ctx, second, nil); !errors.Is(err, github.ErrLost) {
+		t.Fatal("force push left the old claim valid", err)
+	}
+	assert(22, "pull_request", push(301, 6, strings.Repeat("d", 40)), 202)
+	second, err = batch.Claim(ctx)
+	if err != nil || second.Head != newer {
+		t.Fatal("wrong head after out-of-order push", err)
+	}
+	if _, err = batch.Claim(ctx); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("stale push remained claimable", err)
+	}
+	// A newer base alone must also fence the previous comparison.
+	nextBase := strings.Repeat("e", 40)
+	assert(23, "pull_request", strings.Replace(push(301, 9, newer), revisions.Base, nextBase, 1), 202)
+	if err = batch.Finish(ctx, second, nil); !errors.Is(err, github.ErrLost) {
+		t.Fatal("new base left stale claim valid", err)
+	}
+	second, err = batch.Claim(ctx)
+	if err != nil || second.Base != nextBase || second.Head != newer {
+		t.Fatal("wrong revised base", err)
+	}
 	assert(6, "pull_request", pr(141, 302, 3, "opened", 1), 202)
 	assert(7, "pull_request", pr(141, 303, 3, "opened", 1), 202)
 	assert(8, "pull_request", pr(142, 304, 3, "opened", 1), 202)

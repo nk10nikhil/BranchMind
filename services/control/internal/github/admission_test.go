@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -37,7 +38,7 @@ func requireSQL(t *testing.T, db *pgxpool.Pool, stmt string, args ...any) {
 
 func webhook(t *testing.T, db *pgxpool.Pool, installation, repo int64, base, head string) Delivery {
 	t.Helper()
-	raw := []byte(fmt.Sprintf(`{"action":"opened","number":4,"installation":{"id":%d},"repository":{"id":%d},"pull_request":{"head":{"repo":{"id":%d},"sha":"%s"},"base":{"repo":{"id":%d},"sha":"%s"}}}`, installation, repo, repo, head, repo, base))
+	raw := []byte(fmt.Sprintf(`{"action":"opened","number":4,"installation":{"id":%d},"repository":{"id":%d},"pull_request":{"updated_at":"2026-12-20T00:00:01Z","head":{"repo":{"id":%d},"sha":"%s"},"base":{"repo":{"id":%d},"sha":"%s"}}}`, installation, repo, repo, head, repo, base))
 	secret := make([]byte, 32)
 	if _, err := rand.Read(secret); err != nil {
 		t.Fatal(err)
@@ -105,6 +106,11 @@ func TestAtomicAdmission(t *testing.T) {
 	denied(w, a, h)
 	requireSQL(t, admin, "UPDATE quotas SET max_units=57 WHERE org_id=$1", w.Org)
 	requireSQL(t, admin, "UPDATE repository_bindings SET service_actor=(SELECT id FROM users WHERE name='admission-service') WHERE installation_id=191")
+	missing := d
+	missing.updatedAt = nil
+	if err := missing.Save(ctx, api); !errors.Is(err, ErrDenied) {
+		t.Fatal("service receipt without timestamp", err)
+	}
 	denied(w, a, h) // Quota is below the current policy budget.
 	requireSQL(t, admin, "UPDATE quotas SET max_units=500 WHERE org_id=$1", w.Org)
 	bad := w
@@ -178,6 +184,58 @@ func TestAtomicAdmission(t *testing.T) {
 		t.Fatal("active comparison cancelled", err)
 	}
 	q := scheduler.Queue{Pool: b.Pool}
+	// Temporarily disable only the isolated test binding. A queued job
+	// cannot start while orphan recovery is still pending.
+	requireSQL(t, admin, "UPDATE repository_bindings SET enabled=false WHERE installation_id=191")
+	if _, err := q.Claim(ctx); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("started disabled work", err)
+	}
+	requireSQL(t, admin, "UPDATE repository_bindings SET enabled=true WHERE installation_id=191")
+	// The actor attached to a repository can rotate while its job is queued.
+	requireSQL(t, admin, "UPDATE repository_bindings SET service_actor=NULL WHERE installation_id=191")
+	if _, err := q.Claim(ctx); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("started work after service actor removal", err)
+	}
+	requireSQL(t, admin, "UPDATE repository_bindings SET service_actor=(SELECT id FROM users WHERE name='admission-service') WHERE installation_id=191")
+	// A claim that was eligible when it began must recheck after waiting
+	// for a competing outbox writer. Use an isolated operator transaction
+	// to simulate a terminal Check while the job is still queued.
+	tx, err := admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "UPDATE github_outbox SET state='sent' WHERE org_id=$1 AND delivery_id=$2", w.Org, w.ID); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() { _, err := q.Claim(ctx); result <- err }()
+	until := time.Now().Add(time.Second)
+	for {
+		select {
+		case err := <-result:
+			t.Fatal("claim raced past outbox writer", err)
+		default:
+		}
+		var waiting bool
+		if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE pg_backend_pid()=ANY(pg_blocking_pids(pid)))").Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		if time.Now().After(until) {
+			t.Fatal("no waiting claim")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-result; !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("started work after terminal Check", err)
+	}
+	requireSQL(t, admin, "UPDATE github_outbox SET state='pending' WHERE org_id=$1 AND delivery_id=$2", w.Org, w.ID)
 	l, err := q.Claim(ctx)
 	if err != nil || l.OrgID != w.Org {
 		t.Fatal("cannot claim admitted job", err)
@@ -186,6 +244,13 @@ func TestAtomicAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	denied(w, a, h)
+	// No worker may finalize even between revocation and the next sweep.
+	if err = q.Heartbeat(ctx, l); !errors.Is(err, scheduler.ErrStale) {
+		t.Fatal("retired lease renewed before sweep", err)
+	}
+	if err = q.Complete(ctx, l, "pass", 1); !errors.Is(err, scheduler.ErrStale) {
+		t.Fatal("retired worker published before sweep", err)
+	}
 	if err = b.CancelOrphan(ctx); err != nil {
 		t.Fatal("orphan recovery", err)
 	}

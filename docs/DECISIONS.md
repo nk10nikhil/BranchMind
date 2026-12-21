@@ -15,3 +15,11 @@ Keep the worker store JSON-only to avoid orphaned HTML and JUnit copies. The API
 
 ## 006 • Provider recovery
 Bind a signed deployment pair to a single queued comparison. On redelivery reuse the original run. Record Check identity, conclusion and the details digest before updating the provider. Unknown or conflicting provider state blocks settlement. Do not infer a successful outcome from a completed status alone.
+
+## 007 • Project limits
+
+Save changes as immutable rows and pin the effective revision at admission. Old receipts survive a change. New work using a retired policy requires the user to review the current settings. Keeping project display metadata separate lets owners rename a project without invalidating a replay.
+
+## 008 • Revision ordering
+
+Record the origin of a comparison at admission. Only service-owned work follows the lifetime of a provider delivery. Serialize claims and settlement against delivery updates, with a separate read after lock acquisition. The signed timestamp orders distinct revisions. An authoritative provider read still gates Check publication.

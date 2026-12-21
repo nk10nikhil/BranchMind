@@ -118,12 +118,16 @@ func (d Delivery) Save(ctx context.Context, pool *pgxpool.Pool) error {
 			return err
 		}
 		var org, project string
-		err := tx.QueryRow(ctx, "SELECT org_id,project_id FROM repository_bindings WHERE enabled AND installation_id=$1 AND repository_id=$2", d.Installation, d.Repository).Scan(&org, &project)
+		var service bool
+		err := tx.QueryRow(ctx, "SELECT org_id,project_id,service_actor IS NOT NULL FROM repository_bindings WHERE enabled AND installation_id=$1 AND repository_id=$2", d.Installation, d.Repository).Scan(&org, &project, &service)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrDenied
 		}
 		if err != nil {
 			return err
+		}
+		if service && (d.updatedAt == nil || d.updatedAt.IsZero()) {
+			return ErrDenied
 		}
 		if _, err = tx.Exec(ctx, "SELECT set_config('bm.org',$1,true)", org); err != nil {
 			return err
