@@ -19,16 +19,49 @@ size="$(wc -c < "$snapshot/evidence.json")"
 # Bash 5 provides microsecond wall timestamps. Time the dump and restoration
 # separately, including integrity verification in the latter.
 started="${EPOCHREALTIME/./}"
-pg_dump --format=custom --no-owner --file="$snapshot/db.dump" "$PGDATABASE"
+pg_dump --format=custom --file="$snapshot/db.dump" "$PGDATABASE"
 (cd "$snapshot" && sha256sum db.dump evidence.json > checksums)
 saved="${EPOCHREALTIME/./}"
 (cd "$snapshot" && sha256sum --check --status checksums)
 createdb --template=template0 "$target"
 "${sql[@]}" -c "REVOKE CONNECT ON DATABASE branchmind_recovery FROM PUBLIC"
-pg_restore --single-transaction --exit-on-error --no-owner --dbname="$target" "$snapshot/db.dump"
+pg_restore --single-transaction --exit-on-error --dbname="$target" "$snapshot/db.dump"
 "${sql[@]}" -c "ALTER DATABASE branchmind_recovery SET default_transaction_read_only = on"
 restored="${EPOCHREALTIME/./}"
 "${sql[@]}" -d "$target" -f db/benchmarks/restore_check.sql
+# Restore in the same trusted disposable cluster. Omitting ownership would
+# make the membership views run as the restoring superuser and bypass RLS.
+"${sql[@]}" -d "$target" <<'SQL'
+BEGIN READ ONLY;
+DO $$
+BEGIN
+ IF (SELECT count(*) FROM pg_views WHERE schemaname='public'
+     AND viewname IN ('member_directory','editable_members')
+     AND viewowner='bm_member_directory') <> 2 THEN
+   RAISE EXCEPTION 'Incorrect member directory owner';
+ END IF;
+END $$;
+SELECT id AS atlas FROM organizations WHERE name='Atlas' \gset
+SELECT id AS alice FROM users WHERE name='alice' \gset
+SELECT id AS bob FROM users WHERE name='bob' \gset
+SET LOCAL ROLE bm_api;
+SET LOCAL bm.org = :'atlas';
+SET LOCAL bm.actor = :'alice';
+DO $$
+BEGIN
+ IF (SELECT count(*) FROM member_directory) <> 5 OR EXISTS (SELECT FROM editable_members) THEN
+   RAISE EXCEPTION 'Membership directory or session guard mismatch';
+ END IF;
+END $$;
+SET LOCAL bm.actor = :'bob';
+DO $$
+BEGIN
+ IF EXISTS (SELECT FROM member_directory) THEN
+   RAISE EXCEPTION 'Restored directory crossed tenants';
+ END IF;
+END $$;
+ROLLBACK;
+SQL
 "${sql[@]}" -d "$target" -f db/benchmarks/table_hashes.sql > "$snapshot/after"
 cmp "$snapshot/before" "$snapshot/after"
 # Compare both restored report references with the synthetic artifact content.
