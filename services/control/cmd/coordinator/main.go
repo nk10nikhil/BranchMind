@@ -7,6 +7,7 @@ import (
 	"github.com/nk10nikhil/BranchMind/services/control/internal/database"
 	"github.com/nk10nikhil/BranchMind/services/control/internal/local"
 	"github.com/nk10nikhil/BranchMind/services/control/internal/scheduler"
+	"github.com/nk10nikhil/BranchMind/services/control/internal/telemetry"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -16,14 +17,35 @@ import (
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	if err := run(); err != nil {
+		slog.Error(err.Error())
+		os.Exit(1)
+	}
+}
+func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	p, err := database.Pool(ctx, "bm_scheduler")
 	if err != nil {
-		slog.Error("scheduler database unavailable")
-		os.Exit(1)
+		return errors.New("scheduler database unavailable")
 	}
 	defer p.Close()
+	switch os.Getenv("BM_QUEUE_METRICS") {
+	case "", "0":
+	case "1":
+		m, err := telemetry.Listen(ctx, p)
+		if err != nil {
+			return errors.New("private metrics listener unavailable")
+		}
+		defer func() {
+			if m.Close() != nil {
+				slog.Error("private metrics cleanup failed")
+			}
+		}()
+		slog.Info("private queue metrics ready", "socket", m.Path())
+	default:
+		return errors.New("BM_QUEUE_METRICS must be 0 or 1")
+	}
 	q := scheduler.Queue{Pool: p}
 	stopped := make(chan struct{})
 	go func() {
@@ -54,7 +76,7 @@ func main() {
 	for {
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 		case <-ticker.C:
 			for range 32 {
 				err = q.Recover(ctx)
