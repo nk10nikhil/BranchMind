@@ -16,7 +16,7 @@ scripts/control-smoke.sh
 
 The dev command creates a disposable database and starts the API on http://127.0.0.1:8080 plus one coordinator. Use Ctrl+C to stop both and remove the temporary database. Evidence stays in the private local .branchmind directory. Never point the scripts at a live database. Every launch creates its own restricted temporary directory, starts an unprivileged local cluster on a private Unix socket without TCP and applies migrations and seeds. Local socket trust assumes all processes under this OS user are trusted. The coordinator launches only the checked-in synthetic CLI adapter. It passes PATH, HOME and the optional browser-cache path, with no inherited database settings. This model cannot provide malicious-worker containment.
 
-[OpenAPI v1](../../services/control/api/openapi.json) describes 19 operations. The client uses credentialed fetch from http://127.0.0.1:3000 or the explicit loopback BM_WEB_ORIGIN. Mutations require an exact Origin and the X-BranchMind header set to 1. All tenant calls use X-Organization-ID. The login endpoint accepts only seeded synthetic identities. The host-only HttpOnly SameSite Strict cookie expires after 30 minutes idle or eight hours total, rotates at login and is revoked at logout. HTTP is local only.
+[OpenAPI v1](../../services/control/api/openapi.json) describes 23 operations. The client uses credentialed fetch from http://127.0.0.1:3000 or the explicit loopback BM_WEB_ORIGIN. Mutations require an exact Origin and the X-BranchMind header set to 1. All tenant calls use X-Organization-ID. The login endpoint accepts only seeded synthetic identities. The host-only HttpOnly SameSite Strict cookie expires after 30 minutes idle or eight hours total, rotates at login and is revoked at logout. HTTP is local only.
 
 | User | Organization | Permissions |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ The dev command creates a disposable database and starts the API on http://127.0
 | bob | Boreal | Owner, all local actions |
 | ada | Atlas | Admin, all local actions |
 | erin | Atlas | Engineer, summaries, evidence and execution |
-| ruth | Atlas | Reviewer, summaries and evidence |
+| ruth | Atlas | Reviewer, summaries, evidence and [finding decisions](review.md) |
 | vera | Atlas | Viewer, summaries only |
 
 Get synthetic digest prefixes from GET /v1/revisions. POST one exact pair with an integer seed, budget in seconds and an Idempotency-Key to a project. Keys are scoped to organization, project and actor. Equal requests return the same receipt. Changed bodies return 409. Admission reserves units and persists the job, first event, outbox and audit row atomically. The budget includes queue time. Use 90 seconds for a local trial. Fetch run summaries in descending creation and ID order using nextCursor. For status, request JSON or a bounded text/event-stream response and reconnect with Last-Event-ID. Authentication and membership are checked on every reconnect. The report route serves checked JSON after verifying access, expiry and SHA-256. The synthetic revision identifiers are 40-digit prefixes of fixture digests, not Git commit identifiers.
@@ -47,6 +47,9 @@ erDiagram
   runs ||--|| jobs : dispatches
   jobs ||--o{ job_attempts : fences
   job_attempts ||--o| reports : publishes
+  reports ||--o| findings : verifies
+  findings ||--o{ decisions : scopes
+  users ||--o{ decisions : reviews
   runs ||--|| usage_reservations : reserves
   usage_reservations ||--o| usage_ledger : settles
   runs ||--o{ outbox : records

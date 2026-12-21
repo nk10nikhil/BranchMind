@@ -143,6 +143,10 @@ func New(db *pgxpool.Pool, origin string, revisions Revisions) (*API, error) {
 	a.handle("GET /v1/projects/{id}/runs", "read", 200, runs)
 	a.handle("POST /v1/projects/{id}/runs", "execute", 202, a.createRun)
 	a.handle("GET /v1/runs/{id}", "read", 200, getRun)
+	a.handle("GET /v1/runs/{id}/findings", "evidence", 200, findings)
+	a.handle("GET /v1/findings/{id}", "evidence", 200, getFinding)
+	a.handle("GET /v1/findings/{id}/decisions", "evidence", 200, decisions)
+	a.handle("POST /v1/findings/{id}/decisions", "review", 201, decide)
 	a.handle("GET /v1/runs/{id}/report", "evidence", 200, report)
 	a.handle("GET /v1/runs/{id}/events", "read", 200, events)
 	a.handle("POST /v1/runs/{id}/cancel", "execute", 200, cancel)
@@ -199,6 +203,9 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a.mux.ServeHTTP(w, r.WithContext(ctx))
 }
 func authorized(role, permission string) bool {
+	if permission == "review" {
+		return role == "owner" || role == "admin" || role == "reviewer"
+	}
 	if permission == "evidence" {
 		return role == "owner" || role == "admin" || role == "engineer" || role == "reviewer"
 	}

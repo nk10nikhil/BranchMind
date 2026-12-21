@@ -253,8 +253,60 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Disabled until configured. Signed same-repository PR events only. One MiB maximum. */
+        /** @description Disabled until configured. Signed same-repository PR events and installation revocations. One MiB maximum. */
         post: operations["receiveDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/runs/{id}/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Scope to verified synthetic findings in this run. Requires evidence access. */
+        get: operations["getFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/findings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Return the original observation with the current review state. Requires evidence access. */
+        get: operations["getFinding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/findings/{id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List immutable review history, newest first. Requires evidence access. */
+        get: operations["getDecisions"];
+        put?: never;
+        /** @description Owners, admins and reviewers can accept or reopen this finding. Use its current version or refresh on conflict (409). Approvals end at evidence expiry at the latest. Expired evidence returns 410. */
+        post: operations["decide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -354,6 +406,51 @@ export interface components {
             /** @constant */
             dataset: "address-v1";
             classification: string;
+        };
+        Finding: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            runId: string;
+            /** Format: uuid */
+            projectId: string;
+            /** @enum {string} */
+            rule: "selected-city";
+            signature: string;
+            /** @constant */
+            confirmations: 3;
+            expectedId: string;
+            expectedLabel: string;
+            actualId: string;
+            actualLabel: string;
+            version: number;
+            /** @enum {string} */
+            status: "accepted" | "unresolved" | "expired";
+            /** Format: date-time */
+            acceptedUntil?: string;
+        };
+        Decision: {
+            version: number;
+            actor: string;
+            /** @enum {string} */
+            resolution: "accepted" | "unresolved";
+            reason: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        DecisionInput: {
+            expectedVersion: number;
+            /** @enum {string} */
+            resolution: "accepted";
+            reason: string;
+            acceptForSeconds: number;
+        } | {
+            expectedVersion: number;
+            /** @enum {string} */
+            resolution: "unresolved";
+            reason: string;
         };
     };
     responses: {
@@ -866,6 +963,120 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getFindings: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Organization-ID": components["parameters"]["org"];
+            };
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Finding"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getFinding: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Organization-ID": components["parameters"]["org"];
+            };
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Finding"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDecisions: {
+        parameters: {
+            query?: {
+                beforeVersion?: number;
+            };
+            header: {
+                "X-Organization-ID": components["parameters"]["org"];
+            };
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Decision"][];
+                        nextBeforeVersion?: number;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    decide: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Organization-ID": components["parameters"]["org"];
+                "X-BranchMind": components["parameters"]["write"];
+            };
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
             };
             default: components["responses"]["Error"];
         };

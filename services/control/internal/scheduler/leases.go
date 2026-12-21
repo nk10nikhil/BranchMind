@@ -99,13 +99,24 @@ func (q Queue) Complete(ctx context.Context, l Lease, verdict string, units int)
 	return q.Publish(ctx, l, verdict, units, Report{})
 }
 
+type Finding struct {
+	Rule, Signature           string
+	ExpectedID, ExpectedLabel string
+	ActualID, ActualLabel     string
+	Confirmations             int
+}
+
 type Report struct {
-	ID   string
-	Sum  [32]byte
-	Size int
+	Finding *Finding
+	ID      string
+	Sum     [32]byte
+	Size    int
 }
 
 func (q Queue) Publish(ctx context.Context, l Lease, verdict string, units int, report Report) error {
+	if (report.ID != "" && verdict == "blocking") != (report.Finding != nil) {
+		return errors.New("finding and evidence mismatch")
+	}
 	if units < 0 || (verdict != "pass" && verdict != "blocking" && verdict != "review" && verdict != "incomplete") {
 		return errors.New("invalid outcome")
 	}
@@ -121,6 +132,13 @@ func (q Queue) Publish(ctx context.Context, l Lease, verdict string, units int, 
 		}
 		if report.ID != "" {
 			if _, err = tx.Exec(ctx, "INSERT INTO reports(org_id,run_id,attempt,report_id,sha256,bytes) VALUES($1,$2,$3,$4,$5,$6)", l.OrgID, l.RunID, l.Attempt, report.ID, report.Sum[:], report.Size); err != nil {
+				return err
+			}
+		}
+		if f := report.Finding; f != nil {
+			_, err = tx.Exec(ctx, `INSERT INTO findings(org_id,run_id,rule,signature,confirmations,expected_id,expected_label,actual_id,actual_label)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, l.OrgID, l.RunID, f.Rule, f.Signature, f.Confirmations, f.ExpectedID, f.ExpectedLabel, f.ActualID, f.ActualLabel)
+			if err != nil {
 				return err
 			}
 		}

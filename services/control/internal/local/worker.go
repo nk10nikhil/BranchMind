@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -142,8 +143,13 @@ func Execute(parent context.Context, q scheduler.Queue, l scheduler.Lease) error
 			}
 			verdict := "incomplete"
 			expected := "incomplete"
+			report := scheduler.Report{ID: result.ReportID, Sum: sha256.Sum256(data), Size: len(data)}
 			switch r.Classification {
 			case "confirmed":
+				report.Finding, err = confirmedFinding(data)
+				if err != nil {
+					return err
+				}
 				verdict = "blocking"
 				expected = "regression"
 			case "passed":
@@ -153,7 +159,70 @@ func Execute(parent context.Context, q scheduler.Queue, l scheduler.Lease) error
 			if result.Verdict != expected {
 				return errors.New("inconsistent verdict")
 			}
-			return q.Publish(ctx, l, verdict, *result.Units, scheduler.Report{ID: result.ReportID, Sum: sha256.Sum256(data), Size: len(data)})
+			return q.Publish(ctx, l, verdict, *result.Units, report)
 		}
 	}
+}
+
+// A reviewable observation is derived exclusively from validated worker
+// evidence. Never trust a supplied label, rule or signature in a review.
+type selection struct {
+	ID, Label string
+	Status    int
+}
+type pair struct{ Base, Candidate json.RawMessage }
+
+var entityID = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
+var cityLabel = regexp.MustCompile(`^[A-Za-z][A-Za-z .'-]{0,79}$`)
+
+func (s selection) valid() bool {
+	return s.Status == 200 && entityID.MatchString(s.ID) && cityLabel.MatchString(s.Label)
+}
+func (p pair) matches(expected, actual selection) bool {
+	var frames []struct{ State struct{ Selection selection } }
+	if json.Unmarshal(p.Base, &frames) != nil || len(frames) < 2 || len(frames) > 9 || frames[len(frames)-1].State.Selection != expected {
+		return false
+	}
+	length := len(frames)
+	frames = nil
+	return json.Unmarshal(p.Candidate, &frames) == nil && len(frames) == length && frames[length-1].State.Selection == actual
+}
+
+func confirmedFinding(data []byte) (*scheduler.Finding, error) {
+	var report struct {
+		Rule    struct{ ID, Kind, Sink string }
+		Finding struct {
+			Classification string
+			Diff           struct {
+				Expected, Actual selection
+				Signature        string
+			}
+			Original, Minimal pair
+			Attempts          []pair
+		}
+	}
+	invalid := errors.New("unverifiable synthetic finding")
+	if json.Unmarshal(data, &report) != nil || report.Rule.ID != "selected-city" || report.Rule.Kind != "selectedEntityMatchesBaseline" || report.Rule.Sink != "city-selection" {
+		return nil, invalid
+	}
+	f := report.Finding
+	base, head := f.Diff.Expected, f.Diff.Actual
+	if f.Classification != "confirmed" || !base.valid() || !head.valid() || base.ID == head.ID || len(f.Attempts) != 3 ||
+		!f.Original.matches(base, head) || !f.Minimal.matches(base, head) {
+		return nil, invalid
+	}
+	raw, err := json.Marshal([]string{"selection-v1", base.ID, head.ID})
+	sum := sha256.Sum256(raw)
+	if err != nil || hex.EncodeToString(sum[:]) != f.Diff.Signature {
+		return nil, invalid
+	}
+	for _, replay := range f.Attempts {
+		if !bytes.Equal(f.Original.Base, replay.Base) || !replay.matches(base, head) {
+			return nil, invalid
+		}
+	}
+	return &scheduler.Finding{
+		Rule: report.Rule.ID, Signature: f.Diff.Signature, Confirmations: len(f.Attempts),
+		ExpectedID: base.ID, ExpectedLabel: base.Label, ActualID: head.ID, ActualLabel: head.Label,
+	}, nil
 }

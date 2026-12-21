@@ -45,22 +45,22 @@ func TestOpenAPIRoutes(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != 19 {
+	if len(seen) != 23 {
 		t.Fatalf("unexpected operation count: %d", len(seen))
 	}
 }
 
 func TestRoles(t *testing.T) {
 	permissions := map[string][]string{
-		"owner":    {"read", "execute", "admin", "evidence"},
-		"admin":    {"read", "execute", "admin", "evidence"},
+		"owner":    {"read", "execute", "admin", "evidence", "review"},
+		"admin":    {"read", "execute", "admin", "evidence", "review"},
 		"engineer": {"read", "execute", "evidence"},
-		"reviewer": {"read", "evidence"},
+		"reviewer": {"read", "evidence", "review"},
 		"viewer":   {"read"},
 		"unknown":  {},
 	}
 	for role, list := range permissions {
-		for _, permission := range []string{"read", "execute", "evidence", "admin", "unknown"} {
+		for _, permission := range []string{"read", "execute", "evidence", "admin", "review", "unknown"} {
 			allowed := false
 			for _, item := range list {
 				if item == permission {

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useMemo, useEffect, useRef, useState } from "react";
 import { api, reason, unwrap, write, type Schema, type User } from "./client";
+import { Review } from "./review";
 import { downloadReport } from "./report";
 type Workspace = {
   org: Schema["Organization"];
@@ -539,6 +540,11 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
               <li key={e.seq}>{e.status}</li>
             ))}
           </ol>
+          {current.status === "completed" &&
+            current.verdict === "blocking" &&
+            org.role !== "viewer" && (
+              <Review key={current.id} org={org} run={current} />
+            )}
         </section>
       )}
       {canManage && (

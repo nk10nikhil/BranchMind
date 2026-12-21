@@ -218,7 +218,7 @@ th {
   background: var(--bg);
   font-weight: 600;
 }
-td button {
+.history button {
   color: var(--purple);
   border: 0;
   padding: 6px 0;
@@ -350,4 +350,67 @@ dialog h2 {
   th:nth-child(5) {
     display: none;
   }
+}
+.review {
+  margin-top: 22px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.review h3 {
+  margin: 5px 0;
+  font-size: clamp(18px, 1.9vw, 23px);
+  letter-spacing: -0.6px;
+  line-height: 1.3;
+}
+.review h4 {
+  margin: 0 0 8px;
+}
+.review strong {
+  color: var(--ink);
+}
+.review-state {
+  margin-top: 10px;
+}
+.review .eyebrow {
+  color: var(--red);
+}
+.review-fields {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: end;
+  margin-top: 15px;
+}
+.review-fields label {
+  margin: 0;
+  min-width: 0;
+  flex: 1 1 145px;
+}
+.review-fields .review-reason {
+  flex: 3 1 210px;
+}
+.review-fields input,
+.review-fields select {
+  min-width: 0;
+  width: 100%;
+}
+.review-fields button {
+  flex: 0 0 auto;
+}
+.review-fields button:disabled {
+  cursor: not-allowed;
+}
+.review-history {
+  margin-top: 22px;
+}
+.decision {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.decision small {
+  margin-left: 4px;
+}
+.decision p {
+  margin-top: 2px;
 }
