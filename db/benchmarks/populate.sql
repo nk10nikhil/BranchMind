@@ -54,3 +54,23 @@ VACUUM ANALYZE reports;
 ANALYZE memberships;
 SELECT relname,n_live_tup,n_dead_tup,pg_table_size(relid) AS table_bytes,pg_indexes_size(relid) AS index_bytes
 FROM pg_stat_user_tables WHERE relname IN ('runs','run_events','jobs','job_attempts','reports') ORDER BY relname;
+
+-- One in twenty completed runs originated from a synthetic service binding.
+-- Use the pre-existing fixture IDs so every comparison has an actual parent.
+INSERT INTO repository_bindings(org_id,project_id,installation_id,repository_id,enabled)
+SELECT org_id,id,n,n,true FROM (
+ SELECT org_id,id,row_number() OVER(ORDER BY org_id) AS n FROM projects
+ WHERE slug='address-demo') p;
+INSERT INTO webhook_receipts(org_id,project_id,delivery_id,installation_id,repository_id,payload_digest)
+SELECT r.org_id,r.project_id,r.id,b.installation_id,b.repository_id,sha256(uuid_send(r.id))
+ FROM runs r JOIN repository_bindings b USING(org_id,project_id) WHERE r.seed%20=0;
+INSERT INTO github_outbox(org_id,delivery_id,pr_number,event_action,base_sha,head_sha,pr_updated_at,state)
+SELECT r.org_id,r.id,1+(r.seed/20)%100,'synchronize',r.base_sha,r.head_sha,r.created_at,'sent'
+ FROM runs r WHERE r.seed%20=0;
+INSERT INTO github_comparisons(org_id,project_id,delivery_id,run_id,base_deployment,head_deployment,base_digest,head_digest,service_owned)
+SELECT org_id,project_id,delivery_id,delivery_id,gen_random_uuid(),gen_random_uuid(),
+ 'sha256:'||repeat('1',64),'sha256:'||repeat('2',64),true FROM webhook_receipts;
+ANALYZE repository_bindings;
+ANALYZE webhook_receipts;
+ANALYZE github_outbox;
+ANALYZE github_comparisons;

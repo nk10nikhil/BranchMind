@@ -27,3 +27,7 @@ On 2026-12-21, make profile generated 200,000 runs and one million events under 
 ## Finite selection benchmark
 
 [Version 3 at seed 42](benchmarks/selection.json) measured address selection separately from unrestricted editing. Priority found the first mismatch in 811 ms and finished confirmation and reduction in 2,078 ms. Both autonomous strategies visited all 43 prefixes and 16 terminal schedules on each clean address build. The fixed script tests a single reference path. See the [method and scope](benchmarks/arena.md) before comparing strategies.
+
+## Service-owned comparison cleanup
+
+On 2026-12-22, `make profile` on PostgreSQL 18.7 added 10,000 historical GitHub comparison links to the 200,000 settled runs and one million events. Under the scheduler role the empty cancellation query touched one shared buffer and took 0.069 ms. Lookup by run ID took 0.065 ms. The empty recovery scan took 0.032 ms. These are individual post-vacuum server timings. A queue with unfinished work or lock contention needs separate measurements. The literal history search with no match took 43.730 ms, versus 0.388 ms for the deep cursor page.

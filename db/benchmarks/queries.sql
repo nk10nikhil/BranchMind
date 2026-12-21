@@ -39,3 +39,14 @@ SELECT org_id,run_id,coalesce(attempt::text,''),fence,deadline<=clock_timestamp(
 FROM jobs WHERE NOT done AND (deadline<=clock_timestamp() OR lease_until<=clock_timestamp())
 ORDER BY deadline,run_id LIMIT 1 FOR UPDATE SKIP LOCKED;
 ROLLBACK;
+
+BEGIN;
+SET LOCAL ROLE bm_scheduler;
+\echo Retired service jobs among 10000 linked deliveries and 200000 settled jobs
+EXPLAIN (ANALYZE,BUFFERS,COSTS,FORMAT TEXT)
+SELECT j.org_id,j.run_id FROM jobs j JOIN retired_fixture_runs USING(org_id,run_id)
+ WHERE NOT j.done ORDER BY j.deadline,j.run_id LIMIT 1 FOR UPDATE OF j SKIP LOCKED;
+\echo One retired comparison by run ID
+EXPLAIN (ANALYZE,BUFFERS,COSTS,FORMAT TEXT)
+SELECT EXISTS(SELECT FROM retired_fixture_runs WHERE org_id=:'org' AND run_id=:'run');
+ROLLBACK;
