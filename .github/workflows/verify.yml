@@ -43,6 +43,8 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
+      - name: Check dependency advisories and Go module integrity
+        run: make audit
       - name: Check offline signed source inventories
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
