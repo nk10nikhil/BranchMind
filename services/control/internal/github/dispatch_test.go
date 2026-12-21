@@ -101,7 +101,7 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, scenario := range []string{"complete", "missing", "rejected", "revoked"} {
+	for i, scenario := range []string{"complete", "passed", "missing", "rejected", "unknown", "forged", "expired", "different", "revoked"} {
 		t.Run(scenario, func(t *testing.T) {
 			d := Delivery{ID: fmt.Sprintf("acbd30c9-5649-466c-a529-%012d", i), Installation: 18, Repository: 23, Action: "opened", Number: 4, Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40)}
 			if _, err := admin.Exec(ctx, `INSERT INTO webhook_receipts(org_id,project_id,delivery_id,installation_id,repository_id,payload_digest) VALUES ($1,$2,$3,18,23,sha256($4))`, org, project, d.ID, []byte(d.ID)); err != nil {
@@ -123,8 +123,10 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 			if scenario == "rejected" {
 				p.Owner++
 			}
-			if scenario == "complete" {
-				f.details = "https://reports.example.invalid/?project=" + project + "&run=" + firstID
+			var claimed Work
+			runID := fmt.Sprintf("22326478-3ada-4f61-83de-%012d", i)
+			if scenario == "complete" || scenario == "passed" {
+				f.details = "https://reports.example.invalid/?project=" + project + "&run=" + runID
 			}
 			compare := func(ctx context.Context, delivery Delivery, a, b Preview) (Outcome, error) {
 				if delivery.ID != d.ID || !a.matches(d, d.Base) || !b.matches(d, d.Head) || a.Deployment != firstID || b.Deployment != secondID || f.state != "in_progress" {
@@ -142,12 +144,62 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 						t.Fatal("comparison continued after revocation")
 					}
 				}
-				return Outcome{Verdict: "blocking", Run: firstID}, nil
+				if scenario == "unknown" {
+					return Outcome{Verdict: "pass", Run: firstID}, nil
+				}
+				if _, err := admin.Exec(ctx, `INSERT INTO runs(org_id,id,project_id,actor_id,base_sha,head_sha,seed,budget,config_digest)
+ SELECT $1,$2,$3,user_id,$4,$5,42,90,repeat('1',64) FROM memberships WHERE org_id=$1 AND role='owner'`,
+					org, runID, project, d.Base, d.Head); err != nil {
+					t.Fatal(err)
+				}
+				stale := claimed
+				stale.Claim = firstID
+				if err := batch.BindRun(ctx, stale, runID, a, b); !errors.Is(err, ErrConflict) {
+					t.Fatal("accepted stale lease", err)
+				}
+				if scenario == "different" {
+					a.Digest = "sha256:" + strings.Repeat("c", 64)
+				}
+				if err := batch.BindRun(ctx, claimed, runID, a, b); err != nil {
+					t.Fatal(err)
+				}
+				if err := batch.BindRun(ctx, claimed, runID, a, b); !errors.Is(err, ErrConflict) {
+					t.Fatal("unexpected rebind", err)
+				}
+				for _, statement := range []string{
+					"INSERT INTO jobs(org_id,run_id,deadline,fence,done) VALUES($1,$2,now()+interval '60 seconds',1,true)",
+					"INSERT INTO job_attempts(org_id,run_id,attempt,fence,ended_at,outcome) VALUES ($1,$2,gen_random_uuid(),1,now(),'completed')",
+					"UPDATE runs SET status='preparing' WHERE org_id=$1 AND id=$2",
+					"UPDATE runs SET status='exploring' WHERE org_id=$1 AND id=$2",
+					"UPDATE runs SET status='finalizing' WHERE org_id=$1 AND id=$2",
+					"INSERT INTO reports(org_id,run_id,attempt,report_id,sha256,bytes) SELECT org_id,run_id,attempt,gen_random_uuid()::text,sha256('fixture'::bytea),7 FROM job_attempts WHERE org_id=$1 AND run_id=$2",
+				} {
+					if _, err := admin.Exec(ctx, statement, org, runID); err != nil {
+						t.Fatal(err)
+					}
+				}
+				verdict := "blocking"
+				if scenario == "passed" {
+					verdict = "pass"
+				}
+				if _, err := admin.Exec(ctx, "UPDATE runs SET status='completed',verdict=$3 WHERE org_id=$1 AND id=$2", org, runID, verdict); err != nil {
+					t.Fatal(err)
+				}
+				if scenario == "expired" {
+					if _, err := admin.Exec(ctx, "UPDATE reports SET expires_at=now() WHERE org_id=$1 AND run_id=$2", org, runID); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if scenario == "forged" {
+					verdict = "pass"
+				}
+				return Outcome{Verdict: verdict, Run: runID}, nil
 			}
 			err = batch.DispatchOne(ctx, func(w Work) (Route, error) {
 				if w.ID != d.ID || w.Org != org || w.Project != project {
 					t.Fatal("unexpected binding")
 				}
+				claimed = w
 				return Route{Client: c, Previews: p, ReportOrigin: "https://reports.example.invalid", Compare: compare}, nil
 			})
 			if scenario == "revoked" {
@@ -162,6 +214,14 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 			if scenario == "complete" {
 				if f.conclusion != "failure" || f.compares != 1 {
 					t.Fatal("lost blocking verdict")
+				}
+			} else if scenario == "passed" {
+				if f.conclusion != "success" || f.compares != 1 {
+					t.Fatal("verified pass withheld")
+				}
+			} else if scenario == "unknown" || scenario == "expired" || scenario == "different" || scenario == "forged" {
+				if f.conclusion != "action_required" || f.compares != 1 {
+					t.Fatal("published unauthorized outcome")
 				}
 			} else if f.conclusion != "action_required" || f.compares != 0 {
 				t.Fatal("ran without previews")

@@ -89,6 +89,13 @@ func (b Batch) DispatchOne(ctx context.Context, resolve Routes) error {
 			}
 		}()
 		defer func() { stop(nil); <-done }()
-		return route.Client.dispatch(ctx, w.Delivery, route.Previews, route.Compare, publication{check: check, origin: route.ReportOrigin, project: w.Project})
+		compare := func(ctx context.Context, d Delivery, a, h Preview) (Outcome, error) {
+			out, err := route.Compare(ctx, d, a, h)
+			if err != nil {
+				return Outcome{}, err
+			}
+			return b.persisted(ctx, w, a, h, out)
+		}
+		return route.Client.dispatch(ctx, w.Delivery, route.Previews, compare, publication{check: check, origin: route.ReportOrigin, project: w.Project})
 	})
 }

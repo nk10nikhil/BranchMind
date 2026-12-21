@@ -277,7 +277,10 @@ func (c *Client) dispatch(ctx context.Context, d Delivery, resolver Resolver, co
 			return err
 		}
 		outcome, err = compare(ctx, d, base, head)
-		if err != nil {
+		if errors.Is(err, ErrDenied) {
+			verified = false
+			outcome = Outcome{}
+		} else if err != nil {
 			return err
 		}
 	}
