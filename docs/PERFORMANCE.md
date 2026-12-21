@@ -7,3 +7,15 @@ No measured capacity at baseline. Compare against section 11 of the specificatio
 
 ## Database profile
 2026-12-21 • PostgreSQL 18.7, 128 MB shared buffers, 40 connections, private Unix socket. Run make profile in a disposable cluster. Two tenants each held 100,000 runs with five trigger-generated events per run. Fixture generation took 34.832 seconds and generated 1,535,125,904 WAL bytes. A single post-vacuum deep-cursor page under RLS took 0.237 ms using project_runs. Three events after sequence two took 0.059 ms using run_events_pkey. The empty recovery sweep took 0.017 ms and one buffer hit using open_job_deadlines. These are server-side EXPLAIN ANALYZE samples. The original sweep without migration 003 scanned 200,000 completed jobs, measured at 13.532 ms. Track write costs of the new partial index as the active queue grows. This profile excludes contention and API latency.
+
+## Local browser replay load
+
+[Raw samples](benchmarks/load.json) on 2026-12-21, Ubuntu 26.04 x64, 16 logical CPUs, one sandboxed Chromium browser, three batches per concurrency level. Run make load-test on Linux. The script checks available memory before each tier and uses fresh paired contexts and loopback synthetic sources. It stops after any failing batch. All 78 six-action inverted replays returned the two intended IDs and HTTP 200. Zero contexts were retained between batches. Cold browser launch was 56 ms.
+
+| Concurrent pairs | Samples | p50 / p95 / p99 ms | Event loop p95 ms | Node CPU ms | Node peak KiB | Trace bytes |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 3 | 151 / 191 / 191 | 11.03 | 341 | 174676 | 19056 |
+| 5 | 15 | 292 / 319 / 319 | 11.21 | 805 | 219220 | 95280 |
+| 20 | 60 | 993 / 1032 / 1037 | 13.71 | 2542 | 295296 | 381120 |
+
+Peak RSS is cumulative for Node and excludes renderer processes. Samples include fresh context setup, replay and teardown. This exercise excludes API admission, full discovery, VM startup, storage and network transfer. It does not establish sustained throughput, fairness or a hosted SLO. See the [separate seven-family benchmark](benchmarks/arena.md).

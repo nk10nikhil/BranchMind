@@ -44,7 +44,7 @@ export async function explore(c: Config, signal: AbortSignal) {
     ),
   );
 }
-async function root() {
+export async function evidenceRoot() {
   const path = resolve(".branchmind");
   await mkdir(path, { recursive: true, mode: 0o700 });
   if ((await realpath(path)) !== path)
@@ -53,7 +53,7 @@ async function root() {
 }
 export async function save(report: Report) {
   const id = randomUUID();
-  const path = resolve(await root(), id);
+  const path = resolve(await evidenceRoot(), id);
   await mkdir(path, { mode: 0o700 });
   const put = (file: string, body: string) =>
     writeFile(resolve(path, file), body, { mode: 0o600, flag: "wx" });
@@ -64,7 +64,7 @@ export async function save(report: Report) {
 }
 export async function load(id: string) {
   if (!/^[a-f0-9-]{36}$/.test(id)) throw Error("Invalid run identifier");
-  const path = resolve(await root(), id, "run.json");
+  const path = resolve(await evidenceRoot(), id, "run.json");
   const info = await lstat(path);
   if (
     !info.isFile() ||

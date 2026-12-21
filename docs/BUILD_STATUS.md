@@ -14,6 +14,6 @@ See [proof obligations](../BranchMind-Codex-Master-Prompt.md#14--execution-miles
 | M07 | PARTIAL | Local capability and destination tests only. Hosted VM boundary unverified |
 | M08 | PARTIAL | Two-organization synthetic comparison, report and role tests. Review, settings, OIDC and onboarding pending |
 | M09 | PARTIAL | 5b06f53 mock JWT, bounded outbox, lost Check response recovery. Lifecycle and preview validation next. Live sandbox deferred |
-| M10 | PARTIAL | 200k runs, 1M events, recovery drill and report accessibility verified locally. Historical corpus and soak pending |
+| M10 | PARTIAL | Seven synthetic families, 78 paired load samples, 200k runs, 1M events, restore and automated accessibility verified locally. Historical corpus and soak pending |
 | M11 | PARTIAL | Private control plane, execution VPC and storage tested with mocked providers. No deployment authorized |
 | M12 | BLOCKED | Verify canary and promotion after staging and authorization |

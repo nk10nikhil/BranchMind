@@ -74,3 +74,10 @@ web-check:
 .PHONY: test-web
 test-web:
 	node tests/e2e/web.ts
+.PHONY: test-arena
+test-arena:
+	node --test tests/benchmarks/*.test.ts
+verify: test-arena
+.PHONY: load-test
+load-test:
+	@node tests/load/pairs.ts
