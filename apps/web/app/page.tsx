@@ -170,6 +170,70 @@ const active = (s: string) =>
     "finalizing",
     "cancel_requested",
   ].includes(s);
+function Timeline({
+  id,
+  status,
+  header,
+}: {
+  id: string;
+  status: Schema["Run"]["status"];
+  header: { "X-Organization-ID": string };
+}) {
+  const [events, setEvents] = useState<Schema["Event"][]>();
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      try {
+        const log = unwrap(
+          await api.GET("/v1/runs/{id}/events", {
+            signal,
+            params: { path: { id }, header },
+          }),
+        );
+        if (signal.aborted) return;
+        if (typeof log === "string") throw Error("Expected JSON events");
+        // Events may have advanced since the last active summary was read.
+        if (log.items.at(-1)?.status === status) setEvents(log.items);
+        else if (!active(status)) throw Error("The timeline is incomplete.");
+      } catch (e) {
+        if (!signal.aborted) setError(reason(e));
+      }
+    }
+    void load();
+    return () => controller.abort(new Error(`Timeline ${revision} superseded`));
+  }, [header, id, status, revision]);
+  if (error)
+    return (
+      <p role="alert">
+        {error}{" "}
+        <button
+          type="button"
+          onClick={() => {
+            setError("");
+            setRevision((n) => n + 1);
+          }}
+        >
+          Retry timeline
+        </button>
+      </p>
+    );
+  if (!events)
+    return (
+      <p role="status" className="timeline-pending">
+        Updating timeline…
+      </p>
+    );
+  return (
+    <ol>
+      {events.map((e) => (
+        <li key={e.seq}>{e.status}</li>
+      ))}
+    </ol>
+  );
+}
 function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
   const [projects, setProjects] = useState(initial);
   const [project, setProject] = useState(
@@ -178,7 +242,7 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
   const [runs, setRuns] = useState<Schema["Run"][]>([]);
   const [usage, setUsage] = useState<Schema["Usage"]>();
   const [audit, setAudit] = useState<Schema["AuditEvent"][]>();
-  const [events, setEvents] = useState<Schema["Event"][]>([]);
+  const [current, setCurrent] = useState<Schema["Run"]>();
   const [selected, setSelected] = useState(param("run"));
   const [filter, setFilter] = useState(param("filter"));
   const [cursor, setCursor] = useState("");
@@ -203,9 +267,14 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
   const header = useMemo(() => ({ "X-Organization-ID": org.id }), [org.id]);
   const refresh = () => setRevision((n) => n + 1);
   function pick(id: string) {
+    if (id && project) update("project", project.id);
+    if (selected === id) {
+      refresh();
+      return;
+    }
     setSelected(id);
     update("run", id);
-    setEvents([]);
+    setCurrent(undefined);
   }
   function choose(p: Schema["Project"]) {
     setProject(p);
@@ -261,21 +330,34 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
         setRuns(items);
         setNext(nextCursor ?? "");
         setUsage(consumption);
-        setError("");
-        if (selected && items.some((r) => r.id === selected)) {
-          const log = unwrap(
-            await api.GET("/v1/runs/{id}/events", {
+        let run = items.find((r) => r.id === selected);
+        if (selected) {
+          const requested = param("project");
+          if (
+            (requested && requested !== id) ||
+            !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(selected)
+          )
+            throw Error("This run is unavailable in this project.");
+          // Shared links can outlive the first page of a project's history.
+          run ??= unwrap(
+            await api.GET("/v1/runs/{id}", {
               signal: refreshController.signal,
               params: { path: { id: selected }, header },
             }),
           );
-          if (typeof log === "string") throw Error("Expected JSON events");
-          if (!done) setEvents(log.items);
+          if (done) return;
+          if (run.id !== selected || run.projectId !== id)
+            throw Error("This run is unavailable in this project.");
         }
-        if (!done && items.some((r) => active(r.status)))
+        setCurrent(run);
+        setError("");
+        if ((run && active(run.status)) || items.some((r) => active(r.status)))
           timer = window.setTimeout(reload, 1250);
       } catch (e) {
-        if (!done) setError(reason(e));
+        if (!done) {
+          setCurrent(undefined);
+          setError(reason(e));
+        }
       } finally {
         if (!done) setPending(false);
       }
@@ -361,7 +443,6 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
       (x) => x.includes(filter.trim().toLowerCase()),
     ),
   );
-  const current = runs.find((r) => r.id === selected);
   const controls = (
     <>
       {canRun && project && (
@@ -409,6 +490,11 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
           <button type="button" onClick={refresh}>
             Retry
           </button>
+          {selected && !current && (
+            <button type="button" onClick={() => pick("")}>
+              Clear selection
+            </button>
+          )}
         </p>
       )}
       <div className="tools filters">
@@ -572,11 +658,12 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
               </button>
             </div>
           </div>
-          <ol>
-            {events.map((e) => (
-              <li key={e.seq}>{e.status}</li>
-            ))}
-          </ol>
+          <Timeline
+            key={`${current.id}:${current.status}`}
+            id={current.id}
+            status={current.status}
+            header={header}
+          />
           {current.status === "completed" &&
             current.verdict === "blocking" &&
             org.role !== "viewer" && (

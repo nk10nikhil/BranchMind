@@ -248,6 +248,7 @@ dialog {
 .details {
   margin-top: 22px;
 }
+.timeline-pending,
 ol {
   padding: 0;
   margin: 20px 0 0;

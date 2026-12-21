@@ -19,6 +19,18 @@ try {
   await mkdir(".branchmind/screens", { recursive: true });
   await page.goto("http://127.0.0.1:3000");
   let selectedRun = "";
+  const events = page.locator(".details ol");
+  async function completeTimeline() {
+    await events.getByText("completed", { exact: true }).waitFor();
+    assert.deepEqual(await events.getByRole("listitem").allTextContents(), [
+      "queued",
+      "preparing",
+      "exploring",
+      "confirming",
+      "finalizing",
+      "completed",
+    ]);
+  }
   const review = page.getByRole("region", { name: "Finding review" });
   for (const a of ["alice", "bob", "vera", "ruth", "erin"]) {
     await page.getByLabel("Test identity").selectOption(a);
@@ -115,15 +127,103 @@ try {
         );
         await click(selectedRun);
         await review.getByText("ruth · unresolved").waitFor();
+        // Push the source past the 15-row page using real, cancelled work.
+        const project = await page
+          .getByLabel("Project", { exact: true })
+          .inputValue();
+        const headers = {
+          "X-Organization-ID": org.id,
+          "X-BranchMind": "1",
+          Origin: "http://127.0.0.1:3000",
+        };
+        const revisions = await context.request.get(
+          `${apiOrigin}/v1/revisions`,
+          { maxRedirects: 0 },
+        );
+        assert.equal(revisions.status(), 200);
+        const pair = await revisions.json();
+        for (let i = 0; i < 15; i++) {
+          const receipt = await context.request.post(
+            `${apiOrigin}/v1/projects/${project}/runs`,
+            {
+              maxRedirects: 0,
+              headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
+              data: { ...pair, seed: i, budget: 90 },
+            },
+          );
+          assert.equal(receipt.status(), 202);
+          const child = await receipt.json();
+          const stop = await context.request.post(
+            `${apiOrigin}/v1/runs/${child.id}/cancel`,
+            { maxRedirects: 0, headers },
+          );
+          assert.equal(stop.status(), 200);
+        }
+        await click("Refresh");
+        await page
+          .getByRole("button", { name: "Older", exact: true })
+          .waitFor();
+        await click("Older");
+        await click(selectedRun);
+        await review.getByText("ruth · unresolved").waitFor();
+        await completeTimeline();
+        // A truncated batch must never be presented as a finished timeline.
+        await page.route(
+          "**/v1/runs/*/events",
+          async (route) => {
+            const response = await route.fetch({ maxRedirects: 0 });
+            const log = await response.json();
+            await route.fulfill({
+              response,
+              json: { items: log.items.slice(0, -1) },
+            });
+          },
+          { times: 1 },
+        );
+        await page.reload();
+        await page
+          .getByRole("heading", { name: `Run ${selectedRun}`, exact: true })
+          .waitFor();
+        assert.equal(
+          await page
+            .locator("tbody")
+            .getByText(selectedRun, { exact: true })
+            .count(),
+          0,
+        );
+        await page.getByText("The timeline is incomplete.").waitFor();
+        assert.equal(await events.count(), 0);
+        await click("Retry timeline");
+        await completeTimeline();
+        await review.getByText("ruth · unresolved").waitFor();
       }
     } else {
+      // Hold the final event batch after the summary becomes terminal.
+      const release = Promise.withResolvers<void>();
+      const pattern = "**/v1/runs/*/events";
+      await page.route(pattern, async (route) => {
+        const response = await route.fetch({ maxRedirects: 0 });
+        const log = await response.json();
+        if (log.items.at(-1)?.status === "completed") {
+          await release.promise;
+        }
+        await route.fulfill({ response });
+      });
       await click("+ New comparison");
       await click("Start comparison");
       await page
         .getByText("completed · blocking · 90s limit", { exact: true })
         .waitFor();
-      await page.getByRole("listitem").last().waitFor();
-      assert.equal(await page.getByRole("listitem").count(), 6);
+      try {
+        await page
+          .getByText("Updating timeline…", { exact: true })
+          .waitFor({ timeout: 5000 });
+        assert.equal(await events.count(), 0);
+      } finally {
+        release.resolve();
+      }
+      await completeTimeline();
+      await page.unroute(pattern);
       const [download] = await Promise.all([
         page.waitForEvent("download"),
         click("Download replay"),
@@ -209,13 +309,33 @@ try {
         await page
           .getByText("cancelled · incomplete · 90s limit", { exact: true })
           .waitFor();
+      } else {
+        // An authorized run from another project must not open here.
+        const run = new URL(page.url()).searchParams.get("run");
+        assert.ok(run);
+        await click("Add project");
+        await page.getByLabel("Project name").fill("Separate project");
+        await page.getByLabel("Slug").fill("separate");
+        await click("Save project");
+        await page.getByRole("heading", { name: "Separate project" }).waitFor();
+        const mismatch = new URL(page.url());
+        mismatch.searchParams.set("run", run);
+        await page.goto(mismatch.href);
+        const warning = page.getByRole("alert").filter({
+          hasText: "This run is unavailable in this project.",
+        });
+        await warning.waitFor();
+        assert.equal(await page.locator(".details").count(), 0);
+        await click("Clear selection");
+        await warning.waitFor({ state: "hidden" });
+        assert.equal(new URL(page.url()).searchParams.has("run"), false);
       }
     }
     await click("Sign out");
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Two real synthetic organization runs and downloads, cancellation, linked retry, pinned replay, scoped review, reopening, reviewer, engineer and viewer permissions and eight dashboard layouts passed",
+    "Two real synthetic organization runs and downloads, cancellation, linked retry, pinned replay, scoped review, delayed and truncated timelines, off-page links, project mismatch, reviewer, engineer and viewer permissions and eight dashboard layouts passed",
   );
 } finally {
   await browser.close();
