@@ -149,6 +149,8 @@ func New(db *pgxpool.Pool, origin string, revisions Revisions) (*API, error) {
 	a.handle("POST /v1/findings/{id}/decisions", "review", 201, decide)
 	a.handle("GET /v1/runs/{id}/report", "evidence", 200, report)
 	a.handle("GET /v1/runs/{id}/events", "read", 200, events)
+	a.handle("POST /v1/runs/{id}/retry", "execute", 202, a.linked(false))
+	a.handle("POST /v1/findings/{id}/replay", "execute", 202, a.linked(true))
 	a.handle("POST /v1/runs/{id}/cancel", "execute", 200, cancel)
 	a.handle("GET /v1/organizations/{id}/usage", "read", 200, usage)
 	a.handle("GET /v1/organizations/{id}/audit", "admin", 200, audit)

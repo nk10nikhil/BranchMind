@@ -899,6 +899,76 @@
           }
         }
       }
+    },
+    "/v1/runs/{id}/retry": {
+      "post": {
+        "operationId": "retryRun",
+        "description": "Queue a new linked discovery with the same fixture revisions, policy, seed and budget. Requires execution access and a terminal source. Empty body.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/write"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/findings/{id}/replay": {
+      "post": {
+        "operationId": "replayFinding",
+        "description": "Queue the verified minimized steps for this finding in a linked run. Requires execution access and unexpired evidence. Empty body.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/write"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1196,6 +1266,17 @@
           "reportId": {
             "type": "string",
             "format": "uuid"
+          },
+          "parentRunId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "retry",
+              "replay"
+            ]
           }
         }
       },

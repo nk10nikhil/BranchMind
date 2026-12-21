@@ -7,6 +7,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/nk10nikhil/BranchMind/services/control/internal/scheduler"
 )
 
 func TestBoundedRead(t *testing.T) {
@@ -57,6 +60,42 @@ func TestConfirmedFinding(t *testing.T) {
 	if err != nil || f.Signature != signature || f.ExpectedID != "city-202" || f.ActualID != "city-101" {
 		t.Fatalf("invalid evidence %#v %v", f, err)
 	}
+	t.Run("pinned replay source", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		dir := "01234567-89ab-cdef-0123-456789abcdef"
+		if err := os.MkdirAll(".branchmind/"+dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		prefix := `{"version":1,"engine":"0.1.0","classification":"confirmed","dataset":"address-v1","browser":"synthetic","seed":42,"revisions":["` + strings.Repeat("a", 64) + `","` + strings.Repeat("b", 64) + `"],`
+		raw := []byte(prefix + strings.ReplaceAll(report[1:], `{"state":`, `{"action":{"kind":"key","key":"Enter"},"state":`))
+		sum := sha256.Sum256(raw)
+		src := scheduler.Source{ID: dir, Sum: sum[:], Expires: time.Now().Add(time.Minute)}
+		lease := scheduler.Lease{Source: &src, Seed: 42, Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40)}
+		file := ".branchmind/" + dir + "/run.json"
+		if err := os.WriteFile(file, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		plan, err := replayFrom(lease)
+		if err != nil || plan.Signature != signature || len(plan.Steps) != 1 || string(plan.Steps[0]) != `{"kind":"key","key":"Enter"}` {
+			t.Fatalf("invalid replay %v %v", plan, err)
+		}
+		lease.Seed = 41
+		if _, err = replayFrom(lease); err == nil {
+			t.Fatal("wrong seed accepted")
+		}
+		lease.Seed = 42
+		src.Expires = time.Now().Add(-time.Minute)
+		if _, err = replayFrom(lease); err == nil {
+			t.Fatal("expired source accepted")
+		}
+		src.Expires = time.Now().Add(time.Minute)
+		if err = os.WriteFile(file, append(raw, ' '), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = replayFrom(lease); err == nil {
+			t.Fatal("changed checksum accepted")
+		}
+	})
 	for name, invalid := range map[string]string{
 		"wrong rule":          strings.Replace(report, "selected-city", "other", 1),
 		"flaky":               strings.Replace(report, "confirmed", "flaky", 1),

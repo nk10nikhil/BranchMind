@@ -16,7 +16,7 @@ scripts/control-smoke.sh
 
 The dev command creates a disposable database and starts the API on http://127.0.0.1:8080 plus one coordinator. Use Ctrl+C to stop both and remove the temporary database. Evidence stays in the private local .branchmind directory. Never point the scripts at a live database. Every launch creates its own restricted temporary directory, starts an unprivileged local cluster on a private Unix socket without TCP and applies migrations and seeds. Local socket trust assumes all processes under this OS user are trusted. The coordinator launches only the checked-in synthetic CLI adapter. It passes PATH, HOME and the optional browser-cache path, with no inherited database settings. This model cannot provide malicious-worker containment.
 
-[OpenAPI v1](../../services/control/api/openapi.json) describes 23 operations. The client uses credentialed fetch from http://127.0.0.1:3000 or the explicit loopback BM_WEB_ORIGIN. Mutations require an exact Origin and the X-BranchMind header set to 1. All tenant calls use X-Organization-ID. The login endpoint accepts only seeded synthetic identities. The host-only HttpOnly SameSite Strict cookie expires after 30 minutes idle or eight hours total, rotates at login and is revoked at logout. HTTP is local only.
+[OpenAPI v1](../../services/control/api/openapi.json) describes 25 operations. The client uses credentialed fetch from http://127.0.0.1:3000 or the explicit loopback BM_WEB_ORIGIN. Mutations require an exact Origin and the X-BranchMind header set to 1. All tenant calls use X-Organization-ID. The login endpoint accepts only seeded synthetic identities. The host-only HttpOnly SameSite Strict cookie expires after 30 minutes idle or eight hours total, rotates at login and is revoked at logout. HTTP is local only.
 
 | User | Organization | Permissions |
 | --- | --- | --- |
@@ -49,6 +49,8 @@ erDiagram
   job_attempts ||--o| reports : publishes
   reports ||--o| findings : verifies
   findings ||--o{ decisions : scopes
+  runs ||--o{ run_links : originates
+  findings |o--o{ run_links : replays
   users ||--o{ decisions : reviews
   runs ||--|| usage_reservations : reserves
   usage_reservations ||--o| usage_ledger : settles

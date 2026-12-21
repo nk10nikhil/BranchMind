@@ -95,10 +95,80 @@ func ReadReport(id string) ([]byte, error) {
 	return data, nil
 }
 
+type replayPlan struct {
+	Browser   string            `json:"browser"`
+	Signature string            `json:"signature"`
+	Steps     []json.RawMessage `json:"steps"`
+}
+
+type reportIdentity struct {
+	Version                                  int
+	Engine, Dataset, Browser, Classification string
+	Revisions                                []string
+	Seed                                     *int
+	Stats                                    struct{ Reason string }
+}
+
+func (r reportIdentity) matches(l scheduler.Lease) bool {
+	return r.Version == 1 && r.Engine == "0.1.0" && r.Dataset == "address-v1" && r.Seed != nil && *r.Seed == l.Seed &&
+		len(r.Revisions) == 2 && len(r.Revisions[0]) == 64 && len(r.Revisions[1]) == 64 &&
+		strings.HasPrefix(r.Revisions[0], l.Base) && strings.HasPrefix(r.Revisions[1], l.Head)
+}
+
+// Recheck source integrity after queueing and prior to worker launch. Send
+// only the narrow action contract, never a customer-controlled path.
+func replayFrom(l scheduler.Lease) (replayPlan, error) {
+	invalid := errors.New("replay source unavailable or invalid")
+	if l.Source == nil || !time.Now().Before(l.Source.Expires) {
+		return replayPlan{}, invalid
+	}
+	raw, err := ReadReport(l.Source.ID)
+	sum := sha256.Sum256(raw)
+	if err != nil || !bytes.Equal(sum[:], l.Source.Sum) {
+		return replayPlan{}, invalid
+	}
+	var report struct {
+		reportIdentity
+		Finding struct {
+			Minimal struct {
+				Base []struct{ Action json.RawMessage }
+			}
+		}
+	}
+	if json.Unmarshal(raw, &report) != nil || !report.matches(l) || report.Classification != "confirmed" || report.Browser == "" {
+		return replayPlan{}, invalid
+	}
+	f, err := confirmedFinding(raw)
+	if err != nil {
+		return replayPlan{}, err
+	}
+	plan := replayPlan{Browser: report.Browser, Signature: f.Signature}
+	for _, frame := range report.Finding.Minimal.Base[1:] {
+		if len(frame.Action) == 0 {
+			return replayPlan{}, invalid
+		}
+		plan.Steps = append(plan.Steps, frame.Action)
+	}
+	return plan, nil
+}
+
 func Execute(parent context.Context, q scheduler.Queue, l scheduler.Lease) error {
 	ctx, cancel := context.WithDeadline(parent, l.Deadline)
 	defer cancel()
-	job, _ := json.Marshal(map[string]any{"runId": l.RunID, "baseSha": l.Base, "headSha": l.Head, "seed": l.Seed, "budget": l.Budget})
+	input := map[string]any{"runId": l.RunID, "baseSha": l.Base, "headSha": l.Head, "seed": l.Seed, "budget": l.Budget}
+	var plan replayPlan
+	var err error
+	if l.Source != nil {
+		plan, err = replayFrom(l)
+		if err != nil {
+			return err
+		}
+		input["replay"] = plan
+	}
+	job, err := json.Marshal(input)
+	if err != nil || len(job) > 4095 {
+		return errors.New("invalid local worker input")
+	}
 	cmd := command(ctx)
 	cmd.Stdin = bytes.NewReader(append(job, '\n'))
 	var out limited
@@ -129,17 +199,12 @@ func Execute(parent context.Context, q scheduler.Queue, l scheduler.Lease) error
 			if err != nil {
 				return err
 			}
-			var r struct {
-				Version        int
-				Engine         string
-				Dataset        string
-				Revisions      []string
-				Seed           *int
-				Classification string
-			}
-			if json.Unmarshal(data, &r) != nil || r.Version != 1 || r.Engine != "0.1.0" || r.Dataset != "address-v1" || r.Seed == nil || *r.Seed != l.Seed ||
-				len(r.Revisions) != 2 || !strings.HasPrefix(r.Revisions[0], l.Base) || !strings.HasPrefix(r.Revisions[1], l.Head) {
+			var r reportIdentity
+			if json.Unmarshal(data, &r) != nil || !r.matches(l) {
 				return errors.New("evidence identity mismatch")
+			}
+			if l.Source != nil && (r.Browser != plan.Browser || (r.Stats.Reason != "replayed" && r.Stats.Reason != "signature-changed")) {
+				return errors.New("wrong reproduction context")
 			}
 			verdict := "incomplete"
 			expected := "incomplete"
@@ -150,11 +215,20 @@ func Execute(parent context.Context, q scheduler.Queue, l scheduler.Lease) error
 				if err != nil {
 					return err
 				}
+				if l.Source != nil && (report.Finding.Signature != plan.Signature || r.Stats.Reason != "replayed") {
+					return errors.New("wrong reproduction signature")
+				}
 				verdict = "blocking"
 				expected = "regression"
+			case "review":
+				verdict = "review"
 			case "passed":
 				verdict = "pass"
 				expected = "passed"
+			case "incomplete", "flaky":
+				// The synthetic wire format groups non-final outcomes.
+			default:
+				return errors.New("unsupported classification")
 			}
 			if result.Verdict != expected {
 				return errors.New("inconsistent verdict")

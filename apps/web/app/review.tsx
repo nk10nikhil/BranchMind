@@ -4,6 +4,7 @@ import { api, reason, unwrap, write, type Schema } from "./client";
 type ReviewProps = {
   org: Schema["Organization"];
   run: Schema["Run"];
+  onReplay?: (findingID: string) => void;
 };
 
 type HistoryPage = {
@@ -11,7 +12,7 @@ type HistoryPage = {
   nextBeforeVersion?: number;
 };
 
-export function Review({ org, run }: ReviewProps) {
+export function Review({ org, run, onReplay }: ReviewProps) {
   const [finding, setFinding] = useState<Schema["Finding"]>();
   const [history, setHistory] = useState<HistoryPage>();
   const [load, setLoad] = useState(0);
@@ -188,9 +189,20 @@ export function Review({ org, run }: ReviewProps) {
               {" · "}
               {finding.rule} · Review {finding.version}
             </p>
-            <button type="button" disabled={busy || saving} onClick={reload}>
-              Refresh review
-            </button>
+            <div className="tools">
+              {onReplay && run.reportId && (
+                <button
+                  type="button"
+                  disabled={busy || saving}
+                  onClick={() => onReplay(finding.id)}
+                >
+                  Replay finding
+                </button>
+              )}
+              <button type="button" disabled={busy || saving} onClick={reload}>
+                Refresh review
+              </button>
+            </div>
           </div>
           {editable && !cursor && (
             <form

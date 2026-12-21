@@ -148,8 +148,10 @@ func TestReview(t *testing.T) {
 	if _, err = db.Exec(ctx, "DELETE FROM decisions"); !errors.As(err, &pg) || pg.Code != "42501" {
 		t.Fatal("decision history mutable")
 	}
+	testLinkedRuns(t, id, findingID, q, owner, reviewer, viewer, engineer, other)
 	if _, err = admin.Exec(ctx, "UPDATE reports SET expires_at=now()-interval '1 second' WHERE run_id=$1", id); err != nil {
 		t.Fatal(err)
 	}
+	check(t, engineer.request("POST", detail+"/replay", "", "expired"), 410)
 	check(t, reviewer.request("POST", decisions, fmt.Sprintf(`{"expectedVersion":%d,"resolution":"accepted","reason":"Expired","acceptForSeconds":60}`, 2), ""), 410)
 }

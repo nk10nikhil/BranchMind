@@ -14,7 +14,14 @@ import (
 
 var ErrStale = errors.New("stale lease or terminal job")
 
+type Source struct {
+	ID      string
+	Sum     []byte
+	Expires time.Time
+}
+
 type Lease struct {
+	Source     *Source `json:"-"`
 	Base, Head string
 	OrgID      string    `json:"orgId"`
 	RunID      string    `json:"runId"`
@@ -34,10 +41,12 @@ func (q Queue) Claim(ctx context.Context) (Lease, error) {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(705404)`); err != nil {
 			return err
 		}
-		var status string
+		var status, sourceRun string
 		err := tx.QueryRow(ctx, `
-    SELECT j.org_id,j.run_id,j.deadline,r.seed,r.budget,r.status,r.base_sha,r.head_sha
+    SELECT j.org_id,j.run_id,j.deadline,r.seed,r.budget,r.status,r.base_sha,r.head_sha,
+         coalesce(l.source_run_id::text,'')
     FROM jobs j JOIN quotas q USING(org_id) JOIN runs r ON (r.org_id,r.id)=(j.org_id,j.run_id)
+    LEFT JOIN run_links l ON (l.org_id,l.run_id)=(j.org_id,j.run_id) AND l.source_finding_id IS NOT NULL
     WHERE NOT j.done AND j.attempt IS NULL AND j.fence<3 AND j.available_at<=clock_timestamp()
       AND j.deadline>clock_timestamp()
       AND (SELECT count(*) FROM jobs WHERE NOT done AND attempt IS NOT NULL)<4
@@ -45,7 +54,7 @@ func (q Queue) Claim(ctx context.Context) (Lease, error) {
       AND NOT EXISTS (SELECT FROM jobs x JOIN runs y ON (x.org_id,x.run_id)=(y.org_id,y.id)
         WHERE NOT x.done AND x.attempt IS NOT NULL AND x.org_id=j.org_id AND y.project_id=r.project_id)
     ORDER BY q.last_claim NULLS FIRST,j.priority DESC,j.available_at,j.run_id LIMIT 1 FOR UPDATE OF j SKIP LOCKED`).
-			Scan(&l.OrgID, &l.RunID, &l.Deadline, &l.Seed, &l.Budget, &status, &l.Base, &l.Head)
+			Scan(&l.OrgID, &l.RunID, &l.Deadline, &l.Seed, &l.Budget, &status, &l.Base, &l.Head, &sourceRun)
 		if err != nil {
 			return err
 		}
@@ -53,6 +62,14 @@ func (q Queue) Claim(ctx context.Context) (Lease, error) {
        lease_until=least(deadline,clock_timestamp()+interval '15 seconds')
        WHERE org_id=$1 AND run_id=$2 AND deadline>clock_timestamp() RETURNING attempt,fence`, l.OrgID, l.RunID).Scan(&l.Attempt, &l.Fence); err != nil {
 			return err
+		}
+		if sourceRun != "" {
+			l.Source = new(Source)
+			err = tx.QueryRow(ctx, `SELECT report_id,sha256,expires_at FROM reports WHERE org_id=$1 AND run_id=$2`, l.OrgID, sourceRun).
+				Scan(&l.Source.ID, &l.Source.Sum, &l.Source.Expires)
+			if err != nil {
+				return err
+			}
 		}
 		if _, err = tx.Exec(ctx, `UPDATE quotas SET last_claim=clock_timestamp() WHERE org_id=$1`, l.OrgID); err != nil {
 			return err
@@ -114,6 +131,9 @@ type Report struct {
 }
 
 func (q Queue) Publish(ctx context.Context, l Lease, verdict string, units int, report Report) error {
+	if l.Source != nil && (verdict == "pass" || report.ID == "") {
+		return errors.New("invalid replay result")
+	}
 	if (report.ID != "" && verdict == "blocking") != (report.Finding != nil) {
 		return errors.New("finding and evidence mismatch")
 	}

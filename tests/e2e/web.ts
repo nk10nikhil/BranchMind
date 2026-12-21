@@ -23,7 +23,9 @@ try {
   for (const a of ["alice", "bob", "vera", "ruth", "erin"]) {
     await page.getByLabel("Test identity").selectOption(a);
     await click("Open workspace →");
-    await page.getByRole("heading", { name: "Comparisons" }).waitFor();
+    await page
+      .getByRole("heading", { name: "Comparisons", exact: true })
+      .waitFor();
     await page.getByRole("heading", { name: "Address demo" }).waitFor();
     assert.equal(
       await page
@@ -42,10 +44,13 @@ try {
         .waitFor();
       assert.equal(await page.getByText("Download replay").count(), 0);
       assert.equal(await review.count(), 0);
+      assert.equal(await page.getByText("Retry run").count(), 0);
     } else if (a === "ruth" || a === "erin") {
       await click(selectedRun);
       await review.getByText("alice · accepted").waitFor();
       if (a === "ruth") {
+        assert.equal(await page.getByText("Replay finding").count(), 0);
+        assert.equal(await page.getByText("Retry run").count(), 0);
         assert.equal(await page.getByText("+ New comparison").count(), 0);
         await review
           .getByRole("combobox", { name: "Decision", exact: true })
@@ -61,6 +66,56 @@ try {
       }
       await review.getByText("ruth · unresolved").waitFor();
       assert.equal(await review.locator(".decision").count(), 2);
+      if (a === "erin") {
+        const apiOrigin = "http://127.0.0.1:8080";
+        const organizations = await context.request.get(
+          `${apiOrigin}/v1/organizations`,
+          { maxRedirects: 0 },
+        );
+        assert.equal(organizations.status(), 200);
+        const {
+          items: [org],
+        } = await organizations.json();
+        const readEvidence = async () => {
+          const id = new URL(page.url()).searchParams.get("run");
+          assert.match(id ?? "", /^[a-f0-9-]{36}$/);
+          const res = await context.request.get(
+            `${apiOrigin}/v1/runs/${id}/report`,
+            {
+              maxRedirects: 0,
+              headers: { "X-Organization-ID": org.id },
+            },
+          );
+          assert.equal(res.status(), 200);
+          return res.json();
+        };
+        const original = await readEvidence();
+        assert.equal(original.stats.reason, "difference");
+        await click("Replay finding");
+        await click("Start replay");
+        await page
+          .getByText(`Replay of ${selectedRun}`, { exact: true })
+          .waitFor();
+        await page
+          .getByText("completed · blocking · 90s limit", { exact: true })
+          .waitFor();
+        await review.getByText("Unresolved", { exact: true }).waitFor();
+        assert.equal(await review.locator(".decision").count(), 0);
+        const reproduced = await readEvidence();
+        assert.equal(reproduced.stats.reason, "replayed");
+        assert.equal(
+          reproduced.stats.transitions,
+          original.finding.minimal.base.length - 1,
+        );
+        assert.deepEqual(reproduced.finding.original, original.finding.minimal);
+        assert.equal(reproduced.finding.attempts.length, 3);
+        assert.equal(
+          reproduced.finding.diff.signature,
+          original.finding.diff.signature,
+        );
+        await click(selectedRun);
+        await review.getByText("ruth · unresolved").waitFor();
+      }
     } else {
       await click("+ New comparison");
       await click("Start comparison");
@@ -140,13 +195,27 @@ try {
         await page
           .getByText("cancelled · incomplete · 90s limit", { exact: true })
           .waitFor();
+        const cancelled = await page.locator("tr.chosen button").innerText();
+        await click("Retry run");
+        await click("Start retry");
+        await page
+          .getByText(`Retry of ${cancelled}`, { exact: true })
+          .waitFor();
+        await page
+          .getByText("completed · blocking · 90s limit", { exact: true })
+          .waitFor();
+        await review.getByText("Unresolved", { exact: true }).waitFor();
+        await click(cancelled);
+        await page
+          .getByText("cancelled · incomplete · 90s limit", { exact: true })
+          .waitFor();
       }
     }
     await click("Sign out");
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Two real synthetic organization runs and downloads, cancellation, scoped review, reopening, reviewer, engineer and viewer permissions and eight dashboard layouts passed",
+    "Two real synthetic organization runs and downloads, cancellation, linked retry, pinned replay, scoped review, reopening, reviewer, engineer and viewer permissions and eight dashboard layouts passed",
   );
 } finally {
   await browser.close();

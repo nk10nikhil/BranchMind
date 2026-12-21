@@ -2,7 +2,10 @@ import { z } from "zod";
 import { documentFor } from "../../fixtures/combobox/server.ts";
 import { digest } from "../../packages/diff/compare.ts";
 import { defaults } from "../../packages/config/index.ts";
-import { demo, save } from "./run.ts";
+import { analyze } from "../../packages/replay/analyze.ts";
+import { fixturePair } from "../../fixtures/combobox/pair.ts";
+import { actionSchema } from "../../packages/codegen/manifest.ts";
+import { demo, save, usingBrowser } from "./run.ts";
 const revisions = {
   baseSha: digest(documentFor("base")).slice(0, 40),
   headSha: digest(documentFor("broken")).slice(0, 40),
@@ -13,23 +16,37 @@ const job = z.strictObject({
   budget: z.int().min(1).max(600),
   baseSha: z.literal(revisions.baseSha),
   headSha: z.literal(revisions.headSha),
+  replay: z
+    .strictObject({
+      browser: z.string().min(1).max(64),
+      signature: z.string().regex(/^[a-f0-9]{64}$/),
+      steps: z.array(actionSchema).min(1).max(defaults.budgets.depth),
+    })
+    .optional(),
 });
 async function main() {
   if (process.argv[2] === "--revisions") return revisions;
   let line = "";
   for await (const chunk of process.stdin) {
     line += chunk;
-    if (line.length > 1024) throw Error("Job too large");
+    if (Buffer.byteLength(line) > 4096) throw Error("Job too large");
     if (line.includes("\n")) break;
   }
-  const { seed, budget } = job.parse(JSON.parse(line));
+  const { seed, budget, replay } = job.parse(JSON.parse(line));
   const start = performance.now();
+  const config = {
+    ...defaults,
+    seed,
+    budgets: { ...defaults.budgets, wallSeconds: budget },
+  };
   const { id, report } = await save(
-    await demo(undefined, "broken", {
-      ...defaults,
-      seed,
-      budgets: { ...defaults.budgets, wallSeconds: budget },
-    }),
+    replay
+      ? await usingBrowser((browser) =>
+          fixturePair("broken", (targets) =>
+            analyze(browser, targets, config, undefined, replay),
+          ),
+        )
+      : await demo(undefined, "broken", config),
   );
   const units = Math.ceil((performance.now() - start) / 1000);
   if (units > budget) throw Error("Deadline exceeded");

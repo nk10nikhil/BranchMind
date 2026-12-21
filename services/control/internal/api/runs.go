@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"github.com/jackc/pgx/v5"
 	"github.com/nk10nikhil/BranchMind/services/control/internal/scheduler"
+	"io"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -28,16 +29,18 @@ type runInput struct {
 	Budget int    `json:"budget"`
 }
 type run struct {
-	ID      string    `json:"id"`
-	Project string    `json:"projectId"`
-	Status  string    `json:"status"`
-	Verdict string    `json:"verdict"`
-	Base    string    `json:"baseSha"`
-	Head    string    `json:"headSha"`
-	Seed    int       `json:"seed"`
-	Budget  int       `json:"budget"`
-	Created time.Time `json:"createdAt"`
-	Report  string    `json:"reportId,omitempty"`
+	ID        string    `json:"id"`
+	Project   string    `json:"projectId"`
+	Status    string    `json:"status"`
+	Verdict   string    `json:"verdict"`
+	Base      string    `json:"baseSha"`
+	Head      string    `json:"headSha"`
+	Seed      int       `json:"seed"`
+	Budget    int       `json:"budget"`
+	Created   time.Time `json:"createdAt"`
+	Report    string    `json:"reportId,omitempty"`
+	Parent    string    `json:"parentRunId,omitempty"`
+	Operation string    `json:"operation,omitempty"`
 }
 
 func (a *API) createRun(ctx context.Context, s scope, r *http.Request) (any, error) {
@@ -47,7 +50,51 @@ func (a *API) createRun(ctx context.Context, s scope, r *http.Request) (any, err
 		!sha.MatchString(in.Base) || !sha.MatchString(in.Head) || in.Revisions != a.revisions {
 		return nil, invalid
 	}
-	project := r.PathValue("id")
+	return admit(ctx, s, r.PathValue("id"), key, in, source{})
+}
+
+type source struct {
+	RunID, FindingID string
+}
+
+func (a *API) linked(replay bool) handler {
+	return func(ctx context.Context, s scope, r *http.Request) (any, error) {
+		key := r.Header.Get("Idempotency-Key")
+		if !keyPattern.MatchString(key) {
+			return nil, invalid
+		}
+		if _, err := io.ReadFull(r.Body, make([]byte, 1)); err != io.EOF {
+			return nil, invalid
+		}
+		src := source{RunID: r.PathValue("id")}
+		if replay {
+			src.FindingID = src.RunID
+			err := s.tx.QueryRow(ctx, "SELECT run_id FROM findings WHERE org_id=$1 AND id=$2", s.org, src.FindingID).Scan(&src.RunID)
+			if err != nil {
+				return nil, err
+			}
+		}
+		parent, err := scanRun(s.tx.QueryRow(ctx, selectRun+"WHERE r.org_id=$1 AND r.id=$2 AND r.policy_version=1", s.org, src.RunID))
+		if err != nil {
+			return nil, err
+		}
+		if parent.Base != a.revisions.Base || parent.Head != a.revisions.Head {
+			return nil, conflict
+		}
+		switch parent.Status {
+		case "completed", "cancelled", "failed", "timed_out":
+		default:
+			return nil, conflict
+		}
+		if replay && parent.Report == "" {
+			return nil, problem{410, "evidence_unavailable", "Run a fresh comparison to generate new evidence."}
+		}
+		seed := int32(parent.Seed)
+		return admit(ctx, s, parent.Project, key, runInput{Revisions: a.revisions, Seed: &seed, Budget: parent.Budget}, src)
+	}
+}
+
+func admit(ctx context.Context, s scope, project, key string, in runInput, src source) (any, error) {
 	var cap int
 	err := s.tx.QueryRow(ctx, "SELECT budget_cap FROM policy_versions WHERE org_id=$1 AND project_id=$2 AND version=1", s.org, project).Scan(&cap)
 	if err != nil {
@@ -56,7 +103,11 @@ func (a *API) createRun(ctx context.Context, s scope, r *http.Request) (any, err
 	if in.Budget > cap {
 		return nil, invalid
 	}
-	raw, _ := json.Marshal([]any{"address-v1", project, 1, in})
+	config := []any{"address-v1", project, 1, in}
+	if src.RunID != "" {
+		config = append(config, src)
+	}
+	raw, _ := json.Marshal(config)
 	sum := sha256.Sum256(raw)
 	digest := hex.EncodeToString(sum[:])
 	var id string
@@ -86,6 +137,13 @@ func (a *API) createRun(ctx context.Context, s scope, r *http.Request) (any, err
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, s.org, id, project, s.actor, in.Base, in.Head, *in.Seed, in.Budget, digest); err != nil {
 			return nil, err
 		}
+		if src.RunID != "" {
+			_, err = s.tx.Exec(ctx, `INSERT INTO run_links(org_id,run_id,source_run_id,source_finding_id)
+                 VALUES($1,$2,$3,nullif($4,'')::uuid)`, s.org, id, src.RunID, src.FindingID)
+			if err != nil {
+				return nil, err
+			}
+		}
 		if _, err = s.tx.Exec(ctx, `INSERT INTO jobs(org_id,run_id,deadline) VALUES($1,$2,clock_timestamp()+$3*interval '1 second')`, s.org, id, in.Budget); err != nil {
 			return nil, err
 		}
@@ -95,19 +153,27 @@ func (a *API) createRun(ctx context.Context, s scope, r *http.Request) (any, err
 		if _, err = s.tx.Exec(ctx, `INSERT INTO outbox(org_id,run_id,topic) VALUES($1,$2,'queued')`, s.org, id); err != nil {
 			return nil, err
 		}
-		if err = record(ctx, s, "run.queued", id); err != nil {
+		event := "run.queued"
+		if src.FindingID != "" {
+			event = "finding.replayed"
+		} else if src.RunID != "" {
+			event = "run.retried"
+		}
+		if err = record(ctx, s, event, id); err != nil {
 			return nil, err
 		}
 	}
 	return map[string]string{"id": id, "configDigest": digest, "statusUrl": "/v1/runs/" + id}, nil
 }
 
-const selectRun = `SELECT r.id,r.project_id,r.status,r.verdict,r.base_sha,r.head_sha,r.seed,r.budget,r.created_at,coalesce(p.report_id,'')
-  FROM runs r LEFT JOIN reports p ON p.org_id=r.org_id AND p.run_id=r.id AND p.expires_at>now() `
+const selectRun = `SELECT r.id,r.project_id,r.status,r.verdict,r.base_sha,r.head_sha,r.seed,r.budget,r.created_at,coalesce(p.report_id,''),coalesce(l.source_run_id::text,''),
+   CASE WHEN l.source_finding_id IS NOT NULL THEN 'replay' WHEN l.source_run_id IS NOT NULL THEN 'retry' ELSE '' END
+  FROM runs r LEFT JOIN run_links l ON (l.org_id,l.run_id)=(r.org_id,r.id)
+  LEFT JOIN reports p ON p.org_id=r.org_id AND p.run_id=r.id AND p.expires_at>now() `
 
 func scanRun(r pgx.Row) (run, error) {
 	var item run
-	err := r.Scan(&item.ID, &item.Project, &item.Status, &item.Verdict, &item.Base, &item.Head, &item.Seed, &item.Budget, &item.Created, &item.Report)
+	err := r.Scan(&item.ID, &item.Project, &item.Status, &item.Verdict, &item.Base, &item.Head, &item.Seed, &item.Budget, &item.Created, &item.Report, &item.Parent, &item.Operation)
 	return item, err
 }
 func getRun(ctx context.Context, s scope, r *http.Request) (any, error) {

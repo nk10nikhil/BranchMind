@@ -31,3 +31,13 @@ Every operation uses the local session and X-Organization-ID. Mutations also req
 ```
 
 Run `make test-control restore` for malformed evidence, role and tenant isolation, concurrent save, expiry, audit, rollback and restore checks. With both loopback processes running, `make test-web` exercises the owner, reviewer, engineer and viewer journeys and checks eight theme and viewport combinations. [Mobile review](../verification/review-360-dark.png) uses the same workflow.
+
+## Retry and replay
+
+Select **Retry run** for another exploration of a completed, cancelled, failed or timed-out comparison. Select **Replay finding** to execute only the saved minimized path before fresh confirmation and reduction. Both actions require the owner, admin or engineer role and explicit confirmation of the time limit. The new run links back to the source and starts with its own review history. It uses the original project's approved policy, fixture pair, seed and time limit.
+
+Send an empty POST with a fresh Idempotency-Key to /v1/runs/{id}/retry or /v1/findings/{id}/replay. A successful 202 includes the new ID, config digest and status URL. Repeating the same eligible request with that key returns the same receipt. Changing the operation or source with a reused key returns 409. The linked run summary includes parentRunId and operation. The role, tenant, immutable revisions, project budget, queue reservation and audit checks are transactional. Migration 008 adds the tenant-scoped run_links table and restricts scheduler report metadata access to source reports with active replay leases.
+
+Replay requires live evidence. The coordinator checks the original digest, engine, fixture, seed, rule, minimized observations and confirmations. The worker accepts only bounded, allowlisted synthetic actions and the original browser version. A different signature requires review. A replay cannot produce a passing verdict. If the source expires before submission, a new replay receives 410. Missing or changed evidence after admission causes bounded worker failure and recovery. Retry starts a new discovery and needs no old trace. No customer URLs or scripts are accepted.
+
+Run `node --test tests/integration/reproduction.ts` for browser, signature and budget checks. The disposable database tests cover idempotency, role checks, cancellation and revocation of scheduler access. The browser journey retries a cancellation as Alice, replays her original finding as Erin, verifies separate review histories, and reopens the source.

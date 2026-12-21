@@ -188,10 +188,16 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
   const [posting, setPosting] = useState(false);
   const [revision, setRevision] = useState(0);
   const [modal, setModal] = useState<
-    "project" | "run" | "commands" | "cancel"
+    "project" | "run" | "commands" | "cancel" | "retry" | "replay"
   >();
   const box = useRef<HTMLDialogElement>(null);
   const key = useRef("");
+  const replayID = useRef("");
+  function linked(findingID?: string) {
+    replayID.current = findingID ?? "";
+    key.current = crypto.randomUUID();
+    setModal(findingID ? "replay" : "retry");
+  }
   const canManage = org.role === "owner" || org.role === "admin";
   const canRun = canManage || org.role === "engineer";
   const header = useMemo(() => ({ "X-Organization-ID": org.id }), [org.id]);
@@ -320,6 +326,19 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
             budget: Number(data.get("budget")),
           },
         }),
+      );
+      setCursor("");
+      pick(receipt.id);
+      refresh();
+    } else if (modal === "retry" || modal === "replay") {
+      const params = {
+        header: { ...header, ...write, "Idempotency-Key": key.current },
+        path: { id: modal === "retry" ? selected : replayID.current },
+      };
+      const receipt = unwrap(
+        modal === "retry"
+          ? await api.POST("/v1/runs/{id}/retry", { params })
+          : await api.POST("/v1/findings/{id}/replay", { params }),
       );
       setCursor("");
       pick(receipt.id);
@@ -501,11 +520,29 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
           <div className="top">
             <div>
               <h2>Run {current.id.slice(0, 8)}</h2>
+              {current.parentRunId && (
+                <p>
+                  {current.operation === "retry" ? "Retry" : "Replay"} of{" "}
+                  {current.parentRunId.slice(0, 8)}
+                </p>
+              )}
               <p role="status">
                 {current.status} · {current.verdict} · {current.budget}s limit
               </p>
             </div>
             <div className="tools">
+              {canRun &&
+                ["completed", "cancelled", "timed_out", "failed"].includes(
+                  current.status,
+                ) && (
+                  <button
+                    type="button"
+                    disabled={posting}
+                    onClick={() => linked()}
+                  >
+                    Retry run
+                  </button>
+                )}
               {canRun && active(current.status) && (
                 <button type="button" onClick={() => setModal("cancel")}>
                   Cancel run
@@ -543,7 +580,12 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
           {current.status === "completed" &&
             current.verdict === "blocking" &&
             org.role !== "viewer" && (
-              <Review key={current.id} org={org} run={current} />
+              <Review
+                key={current.id}
+                org={org}
+                run={current}
+                onReplay={canRun && !posting ? linked : undefined}
+              />
             )}
         </section>
       )}
@@ -594,7 +636,11 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
               ? "New comparison"
               : modal === "cancel"
                 ? "Cancel this run?"
-                : "Commands"}
+                : modal === "retry"
+                  ? "Retry this run?"
+                  : modal === "replay"
+                    ? "Replay this finding?"
+                    : "Commands"}
         </h2>
         {error && <p role="alert">{error}</p>}
         {modal === "commands" ? (
@@ -662,6 +708,15 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
                 </label>
               </>
             )}
+            {(modal === "retry" || modal === "replay") && current && (
+              <p>
+                {modal === "retry"
+                  ? "Explore the same builds again with the original policy and seed."
+                  : "Run the saved steps in a fresh browser and recheck the original finding."}{" "}
+                This creates a new run with a {current.budget}s limit. The
+                source evidence and decisions stay unchanged.
+              </p>
+            )}
             {modal === "cancel" && (
               <p>
                 This stops the selected comparison and fences any late results.
@@ -674,7 +729,11 @@ function Dashboard({ name, org, projects: initial, revisions }: Workspace) {
                   ? "Start comparison"
                   : modal === "cancel"
                     ? "Confirm cancellation"
-                    : "Save project"}
+                    : modal === "retry"
+                      ? "Start retry"
+                      : modal === "replay"
+                        ? "Start replay"
+                        : "Save project"}
             </button>
           </form>
         )}

@@ -5,18 +5,69 @@ import { replay, type Targets } from "./pair.ts";
 import type { Config } from "../config/index.ts";
 import { search, type Execute } from "../explorer/search.ts";
 import { contextOptions } from "../scheduler-browser/session.ts";
+import type { Action } from "../contracts/model.ts";
+
+type PinnedTrace = { steps: Action[]; signature: string; browser: string };
+async function reproduce(
+  trace: PinnedTrace,
+  execute: Execute,
+  config: Config,
+  browser: Browser,
+  signal: AbortSignal,
+): Promise<Awaited<ReturnType<typeof search>>> {
+  const start = performance.now();
+  const { steps, signature } = trace;
+  if (
+    trace.browser !== browser.version() ||
+    !/^[a-f0-9]{64}$/.test(signature) ||
+    steps.length === 0 ||
+    steps.length > config.budgets.depth ||
+    steps.length > config.budgets.transitions ||
+    steps.length + 1 > config.budgets.states
+  )
+    throw Error("Incompatible replay source or budget");
+  const pair = await execute(steps, signal);
+  signal.throwIfAborted();
+  const matches = compare(pair).signature === signature;
+  const graph = pair.base.map((frame, index) => {
+    const peer = pair.candidate[index]?.state;
+    return {
+      from: index - 1,
+      action: frame.action,
+      key: digest([frame.state, peer]),
+      difference: digest(frame.state) !== digest(peer),
+    };
+  });
+  return {
+    reason: matches ? "replayed" : "signature-changed",
+    found: matches ? pair : undefined,
+    review: matches ? undefined : pair,
+    graph,
+    states: graph.length,
+    transitions: steps.length,
+    pruned: 0,
+    untested: 0,
+    remaining: 0,
+    depthStops: 0,
+    searchMs: Math.round(performance.now() - start),
+  };
+}
+
 export async function analyze(
   browser: Browser,
   targets: Targets,
   config: Config,
   cancel?: AbortSignal,
+  trace?: PinnedTrace,
 ) {
   const start = performance.now();
   const timeout = AbortSignal.timeout(config.budgets.wallSeconds * 1000);
   const signal = cancel ? AbortSignal.any([timeout, cancel]) : timeout;
   const execute: Execute = (steps, inner) =>
     replay(browser, targets, steps, inner ?? signal);
-  const { found, review, ...stats } = await search(execute, config, { signal });
+  const { found, review, ...stats } = trace
+    ? await reproduce(trace, execute, config, browser, signal)
+    : await search(execute, config, { signal });
   const finding = found
     ? await confirm(
         found,
