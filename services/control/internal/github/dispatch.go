@@ -90,11 +90,22 @@ func (b Batch) DispatchOne(ctx context.Context, resolve Routes) error {
 		}()
 		defer func() { stop(nil); <-done }()
 		compare := func(ctx context.Context, d Delivery, a, h Preview) (Outcome, error) {
+			saved, err := b.evidence(ctx, w, a, h)
+			if err != nil || saved.Run != "" {
+				return saved, err
+			}
 			out, err := route.Compare(ctx, d, a, h)
 			if err != nil {
 				return Outcome{}, err
 			}
-			return b.persisted(ctx, w, a, h, out)
+			saved, err = b.evidence(ctx, w, a, h)
+			if err != nil {
+				return Outcome{}, err
+			}
+			if saved.Run == "" || saved != out {
+				return Outcome{}, ErrDenied
+			}
+			return saved, nil
 		}
 		return route.Client.dispatch(ctx, w.Delivery, route.Previews, compare, publication{check: check, origin: route.ReportOrigin, project: w.Project})
 	})

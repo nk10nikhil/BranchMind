@@ -101,7 +101,7 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, scenario := range []string{"complete", "passed", "missing", "rejected", "unknown", "forged", "expired", "different", "revoked"} {
+	for i, scenario := range []string{"complete", "passed", "missing", "rejected", "unknown", "forged", "expired", "different", "interrupted", "waiting", "revoked"} {
 		t.Run(scenario, func(t *testing.T) {
 			d := Delivery{ID: fmt.Sprintf("acbd30c9-5649-466c-a529-%012d", i), Installation: 18, Repository: 23, Action: "opened", Number: 4, Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40)}
 			if _, err := admin.Exec(ctx, `INSERT INTO webhook_receipts(org_id,project_id,delivery_id,installation_id,repository_id,payload_digest) VALUES ($1,$2,$3,18,23,sha256($4))`, org, project, d.ID, []byte(d.ID)); err != nil {
@@ -125,14 +125,39 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 			}
 			var claimed Work
 			runID := fmt.Sprintf("22326478-3ada-4f61-83de-%012d", i)
-			if scenario == "complete" || scenario == "passed" {
+			if scenario == "complete" || scenario == "passed" || scenario == "interrupted" || scenario == "waiting" {
 				f.details = "https://reports.example.invalid/?project=" + project + "&run=" + runID
+			}
+			complete := func() string {
+				for _, statement := range []string{
+					"INSERT INTO jobs(org_id,run_id,deadline,fence,done) VALUES($1,$2,now()+interval '60 seconds',1,true)",
+					"INSERT INTO job_attempts(org_id,run_id,attempt,fence,ended_at,outcome) VALUES ($1,$2,gen_random_uuid(),1,now(),'completed')",
+					"UPDATE runs SET status='preparing' WHERE org_id=$1 AND id=$2",
+					"UPDATE runs SET status='exploring' WHERE org_id=$1 AND id=$2",
+					"UPDATE runs SET status='finalizing' WHERE org_id=$1 AND id=$2",
+					"INSERT INTO reports(org_id,run_id,attempt,report_id,sha256,bytes) SELECT org_id,run_id,attempt,gen_random_uuid()::text,sha256('fixture'::bytea),7 FROM job_attempts WHERE org_id=$1 AND run_id=$2",
+				} {
+					if _, err := admin.Exec(ctx, statement, org, runID); err != nil {
+						t.Fatal(err)
+					}
+				}
+				verdict := "blocking"
+				if scenario == "passed" {
+					verdict = "pass"
+				}
+				if _, err := admin.Exec(ctx, "UPDATE runs SET status='completed',verdict=$3 WHERE org_id=$1 AND id=$2", org, runID, verdict); err != nil {
+					t.Fatal(err)
+				}
+				return verdict
 			}
 			compare := func(ctx context.Context, delivery Delivery, a, b Preview) (Outcome, error) {
 				if delivery.ID != d.ID || !a.matches(d, d.Base) || !b.matches(d, d.Head) || a.Deployment != firstID || b.Deployment != secondID || f.state != "in_progress" {
 					t.Fatal("invalid comparison scope")
 				}
 				f.compares++
+				if f.compares != 1 {
+					t.Fatal("restarted an already-bound comparison")
+				}
 				if scenario == "revoked" {
 					if _, err := admin.Exec(ctx, "UPDATE repository_bindings SET enabled=false WHERE installation_id=18"); err != nil {
 						t.Fatal(err)
@@ -166,24 +191,12 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 				if err := batch.BindRun(ctx, claimed, runID, a, b); !errors.Is(err, ErrConflict) {
 					t.Fatal("unexpected rebind", err)
 				}
-				for _, statement := range []string{
-					"INSERT INTO jobs(org_id,run_id,deadline,fence,done) VALUES($1,$2,now()+interval '60 seconds',1,true)",
-					"INSERT INTO job_attempts(org_id,run_id,attempt,fence,ended_at,outcome) VALUES ($1,$2,gen_random_uuid(),1,now(),'completed')",
-					"UPDATE runs SET status='preparing' WHERE org_id=$1 AND id=$2",
-					"UPDATE runs SET status='exploring' WHERE org_id=$1 AND id=$2",
-					"UPDATE runs SET status='finalizing' WHERE org_id=$1 AND id=$2",
-					"INSERT INTO reports(org_id,run_id,attempt,report_id,sha256,bytes) SELECT org_id,run_id,attempt,gen_random_uuid()::text,sha256('fixture'::bytea),7 FROM job_attempts WHERE org_id=$1 AND run_id=$2",
-				} {
-					if _, err := admin.Exec(ctx, statement, org, runID); err != nil {
-						t.Fatal(err)
-					}
+				if scenario == "waiting" {
+					return Outcome{}, ErrProvider
 				}
-				verdict := "blocking"
-				if scenario == "passed" {
-					verdict = "pass"
-				}
-				if _, err := admin.Exec(ctx, "UPDATE runs SET status='completed',verdict=$3 WHERE org_id=$1 AND id=$2", org, runID, verdict); err != nil {
-					t.Fatal(err)
+				verdict := complete()
+				if scenario == "interrupted" {
+					return Outcome{}, ErrProvider
 				}
 				if scenario == "expired" {
 					if _, err := admin.Exec(ctx, "UPDATE reports SET expires_at=now() WHERE org_id=$1 AND run_id=$2", org, runID); err != nil {
@@ -195,13 +208,33 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 				}
 				return Outcome{Verdict: verdict, Run: runID}, nil
 			}
-			err = batch.DispatchOne(ctx, func(w Work) (Route, error) {
+			route := func(w Work) (Route, error) {
 				if w.ID != d.ID || w.Org != org || w.Project != project {
 					t.Fatal("unexpected binding")
 				}
 				claimed = w
 				return Route{Client: c, Previews: p, ReportOrigin: "https://reports.example.invalid", Compare: compare}, nil
-			})
+			}
+			err = batch.DispatchOne(ctx, route)
+			if scenario == "interrupted" || scenario == "waiting" {
+				retry := func() error {
+					if _, err := admin.Exec(ctx, "UPDATE github_outbox SET available_at=now() WHERE org_id=$1 AND delivery_id=$2 AND state='pending'", org, d.ID); err != nil {
+						t.Fatal(err)
+					}
+					return batch.DispatchOne(ctx, route)
+				}
+				if !errors.Is(err, ErrProvider) || f.patches != 0 {
+					t.Fatal("unexpected first result", err)
+				}
+				if scenario == "waiting" {
+					var after *Retry
+					if err = retry(); !errors.As(err, &after) || after.After <= 0 || f.patches != 0 {
+						t.Fatal("active run must defer publication", err)
+					}
+					complete()
+				}
+				err = retry()
+			}
 			if scenario == "revoked" {
 				if err == nil || f.patches != 0 || c.token != "" || !c.revoked {
 					t.Fatal("published revoked work")
@@ -211,7 +244,7 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 			if err != nil || f.posts != 1 || f.patches != 1 {
 				t.Fatal("unexpected publication", err)
 			}
-			if scenario == "complete" {
+			if scenario == "complete" || scenario == "interrupted" || scenario == "waiting" {
 				if f.conclusion != "failure" || f.compares != 1 {
 					t.Fatal("lost blocking verdict")
 				}

@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -36,27 +37,37 @@ func (b Batch) BindRun(ctx context.Context, w Work, run string, a, h Preview) er
 	})
 }
 
-// Only a completed run with unexpired evidence and an immutable match to this
-// leased delivery may supply a verdict or an authorized dashboard link.
-func (b Batch) persisted(ctx context.Context, w Work, a, h Preview, out Outcome) (Outcome, error) {
-	if !deliveryID.MatchString(out.Run) {
-		return Outcome{}, ErrDenied
+// evidence distinguishes an unbound delivery from a lost lease and from a
+// bound run that is still running. Only an unbound delivery can start work.
+func (b Batch) evidence(ctx context.Context, w Work, a, h Preview) (Outcome, error) {
+	var out Outcome
+	var status string
+	var match, fresh bool
+	err := b.Pool.QueryRow(ctx, `SELECT coalesce(c.run_id::text,''), coalesce(r.status,''), coalesce(r.verdict,''),
+      coalesce((c.base_deployment,c.head_deployment,c.base_digest,c.head_digest,r.base_sha,r.head_sha)
+        =($4,$5,$6,$7,$8,$9) AND c.project_id=$10,false), coalesce(p.expires_at>clock_timestamp(),false)
+      FROM github_outbox g LEFT JOIN github_comparisons c USING(org_id,delivery_id)
+      LEFT JOIN runs r ON (r.org_id,r.project_id,r.id)=(c.org_id,c.project_id,c.run_id)
+      LEFT JOIN reports p ON (p.org_id,p.run_id)=(r.org_id,r.id)
+      WHERE g.org_id=$1 AND g.delivery_id=$2 AND g.claim_id=$3 AND g.state='pending'
+      AND g.lease_until>clock_timestamp() AND g.deadline>clock_timestamp()`,
+		w.Org, w.ID, w.Claim, a.Deployment, h.Deployment, a.Digest, h.Digest, w.Base, w.Head, w.Project).Scan(&out.Run, &status, &out.Verdict, &match, &fresh)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Outcome{}, ErrLost
 	}
-	var verdict string
-	err := b.Pool.QueryRow(ctx, `SELECT r.verdict
- FROM github_comparisons c JOIN github_outbox g USING(org_id,delivery_id)
- JOIN runs r ON (r.org_id,r.project_id,r.id)=(c.org_id,c.project_id,c.run_id)
- JOIN reports p ON (p.org_id,p.run_id)=(r.org_id,r.id)
- WHERE c.org_id=$1 AND c.project_id=$2 AND c.delivery_id=$3 AND c.run_id=$4
- AND (c.base_deployment,c.head_deployment,c.base_digest,c.head_digest)=($5,$6,$7,$8)
- AND (r.base_sha,r.head_sha)=($9,$10) AND r.status='completed' AND p.expires_at>clock_timestamp()
- AND g.state='pending' AND g.claim_id=$11 AND g.lease_until>clock_timestamp()`,
-		w.Org, w.Project, w.ID, out.Run, a.Deployment, h.Deployment, a.Digest, h.Digest, w.Base, w.Head, w.Claim).Scan(&verdict)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && verdict != out.Verdict {
-		return Outcome{}, ErrDenied
-	}
-	if err != nil {
+	if err != nil || out.Run == "" {
 		return Outcome{}, err
 	}
-	return Outcome{Run: out.Run, Verdict: verdict}, nil
+	if !match {
+		return Outcome{}, ErrDenied
+	}
+	switch status {
+	case "queued", "preparing", "exploring", "confirming", "finalizing":
+		return Outcome{}, &Retry{After: time.Minute}
+	case "completed":
+		if fresh {
+			return out, nil
+		}
+	}
+	return Outcome{}, ErrDenied
 }
