@@ -81,3 +81,6 @@ verify: test-arena
 .PHONY: load-test
 load-test:
 	@node tests/load/pairs.ts
+.PHONY: test-provenance
+test-provenance:
+	node --test tests/security/provenance.test.ts

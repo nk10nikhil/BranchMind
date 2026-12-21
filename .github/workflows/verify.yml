@@ -31,6 +31,14 @@ jobs:
         with:
           go-version-file: services/control/go.mod
           cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Check offline signed source inventories
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          make test-provenance
       - name: Verify migrations, race safety and isolation
         run: |
           export PATH="/usr/lib/postgresql/18/bin:$PATH"
