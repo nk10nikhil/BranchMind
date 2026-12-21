@@ -84,3 +84,6 @@ load-test:
 .PHONY: test-provenance
 test-provenance:
 	node --test tests/security/provenance.test.ts
+.PHONY: upgrade
+upgrade:
+	scripts/upgrade.sh

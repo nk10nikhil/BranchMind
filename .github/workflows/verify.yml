@@ -44,7 +44,7 @@ jobs:
           export PATH="/usr/lib/postgresql/18/bin:$PATH"
           test -x /usr/lib/postgresql/18/bin/initdb
           postgres --version
-          make test-control restore
+          make test-control restore upgrade
   infrastructure:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
