@@ -1,4 +1,7 @@
-# Resume
-Read AGENTS.md, the master specification, BUILD_STATUS.md and TEST_REPORT.md. Branch feat/branchmind-engine tracks origin at nk10nikhil/BranchMind. Last green CI 4371c64. No deployment. Run make demo for the browser proof and make test-control for disposable PostgreSQL. Start a fresh local synthetic API and coordinator with make control. Dashboard commands are in README.
+# Resume • 2026-12-21
 
-Next verify linked retries and replay, OIDC adapter, compatible upgrades and release rehearsals. Use make test-infra for backend-free mocked Terraform plans. No GitHub App, PR sandbox, AWS target, registry publishing, budget or live rollout approved. Keep provider checks synthetic and CI read-only. Feature branch pushes to the existing origin are authorized.
+Read AGENTS.md, the full master, BUILD_STATUS.md and TEST_REPORT.md. Keep the master byte-for-byte intact. Inspect Git, the authorized feature branch feat/branchmind-engine at nk10nikhil/BranchMind, open issues and CI. Last verified combined local source 43e4125. Last confirmed [green CI and clean rehearsal](https://github.com/nk10nikhil/BranchMind/actions/runs/50808255032) c1d43b9. See Git for later pushes.
+
+Run make bootstrap demo for the browser proof. Use make test-control restore upgrade for disposable PostgreSQL. Build the workspace with make web-install web-check web-build and run make journey with ports 3000 and 8080 free. Use make release-check from clean committed source for three fresh proofs, three team journeys, mocked plans and bounded load. See [instructions](operations/release-check.md).
+
+Next wire membership management and verified evidence manifests in services/control and apps/web. Then repeat the clean rehearsal. Keep all providers synthetic. No GitHub App installation, PR sandbox, AWS account, budget, domain, registry publishing or live rollout approved. No deployments. Existing feature branch pushes are authorized.
