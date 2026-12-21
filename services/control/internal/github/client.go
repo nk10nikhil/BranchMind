@@ -183,25 +183,30 @@ type Preview struct {
 	Installation, Repository int64
 	Revision                 string
 	Verified                 bool
+	Digest, Deployment       string
 }
 
 func (p Preview) matches(d Delivery, revision string) bool {
 	return p.Verified && p.Repository == d.Repository && p.Installation == d.Installation && p.Revision == revision
 }
 
-type Compare func(context.Context, Delivery) (string, error)
+type Outcome struct{ Verdict, Run string }
+type Compare func(context.Context, Delivery, Preview, Preview) (Outcome, error)
+type publication struct {
+	check           func(context.Context) error
+	origin, project string
+}
 
-func (c *Client) Dispatch(ctx context.Context, d Delivery, resolver Resolver, compare Compare) error {
+func (c *Client) dispatch(ctx context.Context, d Delivery, resolver Resolver, compare Compare, pub publication) error {
+	if err := pub.check(ctx); err != nil {
+		return err
+	}
+	if !sha.MatchString(d.Head) || !sha.MatchString(d.Base) || d.Number < 1 || d.ID == "" {
+		return ErrDenied
+	}
 	path, _, err := c.current(ctx, d)
 	if err != nil {
 		return err
-	}
-	base, head, err := resolver.Resolve(ctx, d)
-	if err != nil {
-		return err
-	}
-	if !base.matches(d, d.Base) || !head.matches(d, d.Head) {
-		return ErrDenied
 	}
 	// Reconcile an ambiguous prior write before creating another Check.
 	var list struct {
@@ -216,12 +221,15 @@ func (c *Client) Dispatch(ctx context.Context, d Delivery, resolver Resolver, co
 	if err = c.call(ctx, "GET", path+"/commits/"+d.Head+"/check-runs?check_name=BranchMind&filter=all&per_page=100&app_id="+strconv.FormatInt(c.appID, 10), nil, &list); err != nil {
 		return err
 	}
-	if list.Total != len(list.Items) {
+	if list.Total != len(list.Items) || list.Total > 100 {
 		return ErrProvider
 	}
 	var id int64
 	for _, v := range list.Items {
 		if v.External == d.ID && v.Head == d.Head {
+			if id != 0 || v.ID <= 0 {
+				return ErrProvider
+			}
 			if v.Status == "completed" {
 				return nil
 			}
@@ -234,6 +242,13 @@ func (c *Client) Dispatch(ctx context.Context, d Delivery, resolver Resolver, co
 			Head string `json:"head_sha"`
 		}
 		request := map[string]string{"name": "BranchMind", "status": "in_progress", "head_sha": d.Head, "external_id": d.ID}
+		path, _, err = c.current(ctx, d)
+		if err != nil {
+			return err
+		}
+		if err = pub.check(ctx); err != nil {
+			return err
+		}
 		if err = c.call(ctx, "POST", path+"/check-runs", request, &check); err != nil {
 			return err
 		}
@@ -242,16 +257,30 @@ func (c *Client) Dispatch(ctx context.Context, d Delivery, resolver Resolver, co
 		}
 		id = check.ID
 	}
-	verdict, err := compare(ctx, d)
-	if err != nil {
+	base, head, err := resolver.Resolve(ctx, d)
+	if err != nil && !errors.Is(err, ErrPending) && !errors.Is(err, ErrDenied) {
 		return err
+	}
+	verified := err == nil && base.matches(d, d.Base) && head.matches(d, d.Head)
+	var outcome Outcome
+	if verified {
+		if _, _, err = c.current(ctx, d); err != nil {
+			return err
+		}
+		if err = pub.check(ctx); err != nil {
+			return err
+		}
+		outcome, err = compare(ctx, d, base, head)
+		if err != nil {
+			return err
+		}
 	}
 	path, now, err := c.current(ctx, d)
 	if err != nil {
 		return err
 	}
-	now.VerifiedPreviews = true
-	result, err := d.Result(now, verdict)
+	now.VerifiedPreviews = verified
+	result, err := d.Result(now, outcome.Verdict)
 	if err != nil {
 		return err
 	}
@@ -260,7 +289,17 @@ func (c *Client) Dispatch(ctx context.Context, d Delivery, resolver Resolver, co
 		Head       string `json:"head_sha"`
 		Conclusion string
 	}
-	err = c.call(ctx, "PATCH", fmt.Sprintf("%s/check-runs/%d", path, id), map[string]string{"status": "completed", "conclusion": result.Conclusion}, &updated)
+	patch := map[string]string{"status": "completed", "conclusion": result.Conclusion}
+	if verified && pub.origin != "" {
+		if !deliveryID.MatchString(outcome.Run) || !deliveryID.MatchString(pub.project) || !site.MatchString(pub.origin) {
+			return ErrDenied
+		}
+		patch["details_url"] = pub.origin + "/?project=" + pub.project + "&run=" + outcome.Run
+	}
+	if err = pub.check(ctx); err != nil {
+		return err
+	}
+	err = c.call(ctx, "PATCH", fmt.Sprintf("%s/check-runs/%d", path, id), patch, &updated)
 	if err != nil {
 		return err
 	}

@@ -1,0 +1,94 @@
+package github
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// No redirect target can come from a webhook or comparison response.
+var site = regexp.MustCompile(`^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+
+type Route struct {
+	Client       *Client
+	Previews     Deployments
+	ReportOrigin string
+	Compare      Compare
+}
+type Routes func(Work) (Route, error)
+
+// active reads database time and the original receipt, never a cached lease.
+func (b Batch) active(ctx context.Context, w Work) error {
+	var enabled, active bool
+	err := b.Pool.QueryRow(ctx, `SELECT b.enabled,
+   coalesce(g.claim_id=$3 AND g.state='pending' AND g.deadline>clock_timestamp()
+   AND g.lease_until>clock_timestamp(),false)
+   FROM github_outbox g JOIN webhook_receipts w USING(org_id,delivery_id)
+   JOIN repository_bindings b USING(org_id,project_id,installation_id,repository_id)
+   WHERE g.org_id=$1 AND g.delivery_id=$2 AND w.project_id=$4 AND w.installation_id=$5
+    AND w.repository_id=$6 AND g.pr_number=$7 AND g.head_sha=$8 AND g.base_sha=$9`,
+		w.Org, w.ID, w.Claim, w.Project, w.Installation, w.Repository, w.Number, w.Head, w.Base).Scan(&enabled, &active)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !enabled {
+		return ErrDenied
+	}
+	if err != nil {
+		return err
+	}
+	if !active {
+		return ErrLost
+	}
+	return nil
+}
+
+// DispatchOne processes only the work selected by the scheduler. The injected
+// route must be server-owned, and Compare idempotent by delivery ID. Each
+// comparison must honor cancellation. No transaction spans a remote call.
+func (b Batch) DispatchOne(ctx context.Context, resolve Routes) error {
+	if resolve == nil {
+		return ErrDenied
+	}
+	return b.RunOne(ctx, func(ctx context.Context, w Work) error {
+		route, err := resolve(w)
+		if err != nil {
+			return err
+		}
+		p := route.Previews.Policy
+		if route.Client == nil || route.Compare == nil || route.Previews.Fetch == nil || !site.MatchString(route.ReportOrigin) || len(route.ReportOrigin) > 261 ||
+			w.Org != p.Org || w.Project != p.Project || !p.allows(w.Delivery) {
+			return ErrDenied
+		}
+		check := func(ctx context.Context) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			err := b.active(ctx, w)
+			if errors.Is(err, ErrDenied) {
+				route.Client.Revoke()
+			}
+			return err
+		}
+		ctx, stop := context.WithCancelCause(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			tick := time.NewTicker(time.Second)
+			defer tick.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-tick.C:
+					if err := check(ctx); err != nil {
+						stop(err)
+						return
+					}
+				}
+			}
+		}()
+		defer func() { stop(nil); <-done }()
+		return route.Client.dispatch(ctx, w.Delivery, route.Previews, route.Compare, publication{check: check, origin: route.ReportOrigin, project: w.Project})
+	})
+}

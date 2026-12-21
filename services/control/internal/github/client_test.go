@@ -20,7 +20,7 @@ type fakeProvider struct {
 	key                              *rsa.PrivateKey
 	d                                Delivery
 	tokens, posts, compares, patches int
-	state, conclusion                string
+	state, conclusion, details       string
 	throttle, changed, ambiguous     bool
 }
 
@@ -87,7 +87,7 @@ func (f *fakeProvider) RoundTrip(r *http.Request) (*http.Response, error) {
 		return response(map[string]any{"id": 45, "head_sha": f.d.Head})
 	case "PATCH /repos/test/renamed/check-runs/45":
 		var data map[string]string
-		if json.NewDecoder(r.Body).Decode(&data) != nil || len(data) != 2 {
+		if json.NewDecoder(r.Body).Decode(&data) != nil || data["details_url"] != f.details || len(data) != 2+min(len(f.details), 1) {
 			t.Fatal("unexpected disclosure")
 		}
 		f.patches++
@@ -99,7 +99,7 @@ func (f *fakeProvider) RoundTrip(r *http.Request) (*http.Response, error) {
 	return nil, ErrDenied
 }
 func (f *fakeProvider) Resolve(_ context.Context, d Delivery) (Preview, Preview, error) {
-	return Preview{18, 23, d.Base, true}, Preview{18, 23, d.Head, true}, nil
+	return Preview{Installation: 18, Repository: 23, Revision: d.Base, Verified: true}, Preview{Installation: 18, Repository: 23, Revision: d.Head, Verified: true}, nil
 }
 func TestMockCheckLifecycle(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -115,7 +115,10 @@ func TestMockCheckLifecycle(t *testing.T) {
 				t.Fatal(err)
 			}
 			dispatch := func() error {
-				return c.Dispatch(t.Context(), d, f, func(context.Context, Delivery) (string, error) { f.compares++; return "blocking", nil })
+				return c.dispatch(t.Context(), d, f, func(context.Context, Delivery, Preview, Preview) (Outcome, error) {
+					f.compares++
+					return Outcome{Verdict: "blocking"}, nil
+				}, publication{check: func(context.Context) error { return nil }})
 			}
 			switch scenario {
 			case "rate limit":
