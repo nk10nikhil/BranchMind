@@ -14,6 +14,7 @@ printf '%s\n' '{"version":1,"source":"synthetic","verdict":"pass"}' > "$snapshot
 checksum="$(sha256sum "$snapshot/evidence.json" | cut -d' ' -f1)"
 size="$(wc -c < "$snapshot/evidence.json")"
 "${sql[@]}" -v checksum="$checksum" -v size="$size" -f db/benchmarks/restore_seed.sql
+"${sql[@]}" -f db/benchmarks/restore_access.sql
 "${sql[@]}" -f db/benchmarks/table_hashes.sql > "$snapshot/before"
 
 # Bash 5 provides microsecond wall timestamps. Time the dump and restoration
@@ -26,8 +27,27 @@ saved="${EPOCHREALTIME/./}"
 createdb --template=template0 "$target"
 "${sql[@]}" -c "REVOKE CONNECT ON DATABASE branchmind_recovery FROM PUBLIC"
 pg_restore --single-transaction --exit-on-error --dbname="$target" "$snapshot/db.dump"
-"${sql[@]}" -c "ALTER DATABASE branchmind_recovery SET default_transaction_read_only = on"
 restored="${EPOCHREALTIME/./}"
+"${sql[@]}" -d "$target" <<'SQL'
+SELECT id AS atlas FROM organizations WHERE name='Atlas' \gset
+SELECT id AS sam FROM users WHERE name='sam' \gset
+-- Prove the restored enrollment trigger honors a prior membership version.
+-- Roll back the synthetic acceptance before comparing the table fingerprints.
+BEGIN;
+SET LOCAL ROLE bm_api;
+SET LOCAL bm.org = :'atlas';
+SET LOCAL bm.actor = :'sam';
+UPDATE invitations SET state='accepted' WHERE recipient=:'sam' AND state='pending';
+DO $$
+BEGIN
+ IF NOT EXISTS (SELECT FROM memberships WHERE role='viewer' AND version=8
+    AND org_id=current_setting('bm.org')::uuid AND user_id=current_setting('bm.actor')::uuid) THEN
+   RAISE EXCEPTION 'Restored invitation could not recover membership version';
+ END IF;
+END $$;
+ROLLBACK;
+SQL
+"${sql[@]}" -c "ALTER DATABASE branchmind_recovery SET default_transaction_read_only = on"
 "${sql[@]}" -d "$target" -f db/benchmarks/restore_check.sql
 # Restore in the same trusted disposable cluster. Omitting ownership would
 # make the membership views run as the restoring superuser and bypass RLS.
@@ -39,6 +59,16 @@ BEGIN
      AND viewname IN ('member_directory','editable_members')
      AND viewowner='bm_member_directory') <> 2 THEN
    RAISE EXCEPTION 'Incorrect member directory owner';
+ END IF;
+ IF (SELECT count(*) FROM pg_proc p JOIN pg_roles r ON p.proowner=r.oid
+     WHERE p.oid IN ('public.enroll_invitee'::regproc,'public.remember_membership'::regproc)
+     AND p.prosecdef AND r.rolname='bm_team_access'
+     AND NOT r.rolcanlogin AND NOT r.rolsuper AND NOT r.rolbypassrls
+     AND NOT has_function_privilege('bm_api',p.oid,'EXECUTE')
+     AND NOT has_function_privilege('bm_scheduler',p.oid,'EXECUTE'))<>2
+     OR NOT EXISTS (SELECT FROM pg_views WHERE schemaname='public'
+        AND viewname='removable_members' AND viewowner='bm_team_access') THEN
+   RAISE EXCEPTION 'Unexpected team access privileges after restore';
  END IF;
  IF NOT EXISTS (SELECT FROM pg_proc p JOIN pg_roles r ON p.proowner=r.oid
      WHERE p.oid='public.queue_github_fixture'::regproc AND p.prosecdef
@@ -57,18 +87,20 @@ SET LOCAL bm.org = :'atlas';
 SET LOCAL bm.actor = :'alice';
 DO $$
 BEGIN
- IF (SELECT count(*) FROM member_directory) <> 5 OR EXISTS (SELECT FROM editable_members) THEN
+ IF (SELECT count(*) FROM member_directory) <> 5 OR EXISTS (SELECT FROM editable_members)
+    OR EXISTS (SELECT FROM removable_members) OR (SELECT count(*) FROM invitations)<>1 THEN
    RAISE EXCEPTION 'Membership directory or session guard mismatch';
  END IF;
 END $$;
 SET LOCAL bm.actor = :'bob';
 DO $$
 BEGIN
- IF EXISTS (SELECT FROM member_directory) THEN
+ IF EXISTS (SELECT FROM member_directory) OR EXISTS (SELECT FROM invitations) THEN
    RAISE EXCEPTION 'Restored directory crossed tenants';
  END IF;
 END $$;
 ROLLBACK;
+
 SQL
 "${sql[@]}" -d "$target" -f db/benchmarks/table_hashes.sql > "$snapshot/after"
 cmp "$snapshot/before" "$snapshot/after"

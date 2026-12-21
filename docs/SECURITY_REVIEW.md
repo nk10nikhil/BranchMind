@@ -9,7 +9,7 @@ Chromium launched with its sandbox enabled. On Linux, smoke tests check that ren
 
 | Boundary | Check | Remaining risk |
 | --- | --- | --- |
-| Account and organization | API role matrix, forced RLS, membership view owner, fresh manager login, revoked second browser session | Synthetic users have no real identity assurance. No invitation or removal lifecycle. |
+| Account and organization | API role matrix, forced RLS, membership view owner, fresh manager login, revoked second browser session | Synthetic users have no real identity assurance. Invitations are bound to existing local accounts. External delivery and account erasure remain unavailable. |
 | Evidence | Viewers have no report ID, signed-in readers check expiry, exact digest and size. Browser rejected altered same-size JSON. | A compromised local account controls storage and the database. No independent signer. |
 | Expiration | Seven-day logical expiry. Managed worker JSON can be removed by [local opt-in](control/retention.md). Unverified content is quarantined. | CLI bundles and orphaned storage require separate remediation. Downloaded copies are outside service control. |
 | Provider | Atomic reservation and binding, stale revision cancellation, synthetic signatures, claim fencing, deployment identity, mismatched Check denial, interruption and loss of responses | No live authorization, secret rotation, provider revocation or branch-protection proof. |

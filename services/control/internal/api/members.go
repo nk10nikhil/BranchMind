@@ -70,23 +70,10 @@ func changeRole(ctx context.Context, s scope, r *http.Request) (any, error) {
 	if input.UserID == s.actor {
 		return nil, denied
 	}
-	digest, ok := cookieHash(r)
-	if !ok {
-		return nil, unauth
-	}
-	var fresh bool
-	err := s.tx.QueryRow(ctx, `SELECT authenticated_at IS NOT NULL AND
-	   authenticated_at>statement_timestamp()-interval '5 minutes'
-	   FROM sessions WHERE user_id=$1 AND digest=$2 AND revoked_at IS NULL`, s.actor, digest).Scan(&fresh)
-	if err != nil {
+	if err := requireRecentLogin(ctx, s, r); err != nil {
 		return nil, err
 	}
-	if !fresh {
-		return nil, problem{403, "recent_login_required", "Sign in again before changing a member's role."}
-	}
-	if _, err = s.tx.Exec(ctx, "SELECT set_config('bm.role_session',encode($1,'hex'),true)", digest); err != nil {
-		return nil, err
-	}
+	var err error
 	var m member
 	err = s.tx.QueryRow(ctx, `SELECT user_id,name,role,version FROM member_directory
 	    WHERE org_id=$1 AND user_id=$2`, s.org, input.UserID).Scan(&m.UserID, &m.Name, &m.Role, &m.Version)
@@ -109,4 +96,25 @@ func changeRole(ctx context.Context, s scope, r *http.Request) (any, error) {
 		return nil, conflict
 	}
 	return m, err
+}
+
+func requireRecentLogin(ctx context.Context, s scope, r *http.Request) error {
+	digest, ok := cookieHash(r)
+	if !ok {
+		return unauth
+	}
+	var fresh bool
+	err := s.tx.QueryRow(ctx, `SELECT authenticated_at IS NOT NULL AND
+	   authenticated_at>statement_timestamp()-interval '5 minutes'
+	   FROM sessions WHERE user_id=$1 AND digest=$2 AND revoked_at IS NULL`, s.actor, digest).Scan(&fresh)
+	if err != nil {
+		return err
+	}
+	if !fresh {
+		return problem{403, "recent_login_required", "Sign in again before managing team access."}
+	}
+	if _, err = s.tx.Exec(ctx, "SELECT set_config('bm.role_session',encode($1,'hex'),true)", digest); err != nil {
+		return err
+	}
+	return nil
 }

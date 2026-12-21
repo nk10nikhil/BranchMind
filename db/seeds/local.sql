@@ -1,5 +1,5 @@
-INSERT INTO users(name) VALUES ('alice'),('bob'),('vera'),('erin'),('ruth'),('ada') ON CONFLICT DO NOTHING;
-INSERT INTO identities SELECT 'local',name,id FROM users WHERE name IN ('alice','bob','vera','erin','ruth','ada') ON CONFLICT DO NOTHING;
+INSERT INTO users(name) VALUES ('alice'),('bob'),('vera'),('erin'),('ruth'),('ada'),('sam') ON CONFLICT DO NOTHING;
+INSERT INTO identities SELECT 'local',name,id FROM users WHERE name IN ('alice','bob','vera','erin','ruth','ada','sam') ON CONFLICT DO NOTHING;
 INSERT INTO organizations(name) VALUES ('Atlas'),('Boreal') ON CONFLICT DO NOTHING;
 INSERT INTO memberships SELECT o.id,u.id,CASE u.name
  WHEN 'vera' THEN 'viewer' WHEN 'erin' THEN 'engineer' WHEN 'ruth' THEN 'reviewer'
