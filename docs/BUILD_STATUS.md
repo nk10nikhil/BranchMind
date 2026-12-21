@@ -6,15 +6,15 @@
 |---|---|---|
 | M00 | VERIFIED | c8c519b clean bootstrap, inventory and CI sandbox smoke. Maintain the tool pins. |
 | M01 | VERIFIED | 18217ef scripted controls and JSON. 22513b0 fresh browser proof. Retain as a regression gate. |
-| M02 | PARTIAL | e29e84f bounded graph and independent discovery. 22513b0 finds the stale response. Expand action and timing profiles and resolve incomplete clean controls. |
+| M02 | PARTIAL | e29e84f bounded graph and independent discovery. 22513b0 finds the stale response. b8f2924 exhausts finite selection controls. General editing remains bounded and inconclusive on clean builds. |
 | M03 | PARTIAL | 41244fa confirmation, reduction and isolated pass/fail/pass verified again at 22513b0. Extend invariants beyond the selection fixture. |
 | M04 | PARTIAL | a48d834 standalone replay, 1362ab0 keyboard, 200% text and forced colors. Test assistive technology and full interactive graph use. |
-| M05 | PARTIAL | 29 operations, restricted member directory, audited role changes, manifest, 005 to 013 upgrade. Add invitations, versioned policy editing and real identity after approval. |
+| M05 | PARTIAL | 32 operations, restricted directory, audited role changes, manifest, 17a6426 project edits and 2c4fde2 immutable policy revisions. Upgrade 005 to 017 passed. Add invitations, offboarding and approved identity. |
 | M06 | PARTIAL | Fencing, recovery, reservations and settlement. 278ca14 opt-in managed JSON expiry. 3cdf372 real interruption drill. Finish authenticated broker, orphan and metadata cleanup. |
 | M07 | PARTIAL | c77cf48 fake fleet tests. Verify real VM lifecycle, egress and independent termination before hosting. |
-| M08 | PARTIAL | 22513b0 two-tenant journeys, review, replay, retries, shareable history searches, team access and retention. Add environment onboarding, policy controls and live graph details. |
-| M09 | PARTIAL | 43e4125 synthetic webhook, attested previews, bounded dispatch, revocation and recovery. Integrate comparison admission and approved consumer. Real PR and branch protection BLOCKED by owner direction. |
-| M10 | PARTIAL | Seven synthetic families, three fresh journeys, bounded 78-sample load, 200k runs, 1M events, restore, dependency checks and accessibility automation. Historical corpus, sustained soak and independent security assessment pending. |
+| M08 | PARTIAL | 22513b0 two-tenant journeys, review, replay, retries, shareable history searches, team access and retention. aacc449 competing policy edits and stale comparison recovery. Add environment onboarding and live graph details. |
+| M09 | PARTIAL | 43e4125 synthetic webhook, attested previews, bounded dispatch, revocation and recovery. 80e463f atomic comparison admission, real worker and mock Check. 2d75db3 stale job cancellation. Test operator redrive. Real PR and branch protection BLOCKED by owner direction. |
+| M10 | PARTIAL | b8f2924 seven synthetic families, 84 trials, three fresh journeys, bounded 78-sample load, 200k runs, 1M events, restore, dependency checks and accessibility automation. Historical corpus, sustained soak and independent security assessment pending. |
 | M11 | PARTIAL | Mocked private AWS plans, CI image builds, native upgrade and restore. Complete worker, ingress, signed image pipeline and protected rollout before a staging request. No provisioning authority. |
 | M12 | BLOCKED | e05d091 simulated canary policy and local release rehearsals. Real promotion requires staging, recovery, observation and explicit authorization. |
 

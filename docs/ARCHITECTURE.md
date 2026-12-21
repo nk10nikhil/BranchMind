@@ -26,6 +26,8 @@ The [explorer](../packages/explorer) builds a bounded frontier from semantic sta
 
 ## Local team execution
 
+Project metadata and budget limits have independent versions. Managers reconcile conflicting drafts in the dashboard. A queued comparison pins its project, policy revision, synthetic build identifiers, seed and budget. API admissions resolve the current version under a shared transaction lock. A repeated request uses its original receipt [under the rules in the control guide](control/README.md#comparison-limits).
+
 ```mermaid
 sequenceDiagram
   actor Engineer
@@ -58,6 +60,6 @@ The coordinator reads worker output and checks semantic identity before attempti
 ## Integration boundaries
 
 - The [identity adapter](control/identity.md) uses synthetic providers. Only the disposable local account selector creates dashboard sessions.
-- The [GitHub handler and dispatcher](control/github.md) verify webhook and deployment identity independently. PostgreSQL stores claims, comparison links and Check intent. A provider double exercises the protocol. No live consumer has been started.
+- The [GitHub handler and dispatcher](control/github.md) verify webhook and deployment identity independently. PostgreSQL stores claims, atomically binds comparisons to their reservations and journals Check intent. The coordinator cancels retired service-owned runs. A provider double exercises the protocol. No live consumer has been started.
 - The [private coordinator socket](operations/telemetry.md) exposes aggregate health to the local account. [Canary policy](operations/runbooks.md) consumes synthetic measurements in tests.
 - The [private AWS design](isolation/platform.md) has mocked plans and zero active tasks. Real VM enforcement, managed credentials, trusted artifact signing, ingress, alerts and recovery remain release gates.
