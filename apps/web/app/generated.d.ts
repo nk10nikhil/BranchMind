@@ -573,6 +573,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{id}/offboarding-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Local organization counts only. Requires an owner authenticated within five minutes. No identifiers for individual members or reports. Excludes provider bindings, backups and exports. */
+        get: operations["previewOrganizationOffboarding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -824,6 +841,18 @@ export interface components {
             projectId: string;
             projectVersion: number;
             policyVersions: number;
+            runCount: number;
+            unfinishedJobs: number;
+            reservedUnits: number;
+            reports: components["schemas"]["Retention"];
+        };
+        OrganizationImpact: {
+            /** Format: uuid */
+            organizationId: string;
+            projects: number;
+            members: number;
+            owners: number;
+            invitations: number;
             runCount: number;
             unfinishedJobs: number;
             reservedUnits: number;
@@ -1977,6 +2006,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OffboardingImpact"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    previewOrganizationOffboarding: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Organization-ID": components["parameters"]["org"];
+            };
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationImpact"];
                 };
             };
             default: components["responses"]["Error"];

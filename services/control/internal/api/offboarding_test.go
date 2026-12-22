@@ -44,9 +44,15 @@ func TestOffboardingPreview(t *testing.T) {
 	}
 	owner := actor("owner")
 	path := "projects/" + owner.project + "/offboarding-preview"
+	orgPath := "organizations/" + org + "/offboarding-preview"
+	check(t, client{api: app}.request("GET", orgPath, "", ""), 401)
+	check(t, owner.request("GET", orgPath+"?confirm=yes", "", ""), 400)
+	check(t, owner.request("GET", "organizations/00000000-0000-0000-0000-000000000000/offboarding-preview", "", ""), 404)
 	check(t, client{api: app}.request("GET", path, "", ""), 401)
 	for _, role := range []string{"admin", "engineer", "reviewer", "viewer"} {
-		check(t, actor(role).request("GET", path, "", ""), 403)
+		user := actor(role)
+		check(t, user.request("GET", path, "", ""), 403)
+		check(t, user.request("GET", orgPath, "", ""), 403)
 	}
 	stale := actor("owner")
 	digest := sha256.Sum256([]byte(stale.cookie.Value))
@@ -54,6 +60,7 @@ func TestOffboardingPreview(t *testing.T) {
 	if check(t, stale.request("GET", path, "", ""), 403)["code"] != "recent_login_required" {
 		t.Fatal("missing reauthentication")
 	}
+	check(t, stale.request("GET", orgPath, "", ""), 403)
 	foreign := check(t, owner.request("GET", "projects/00000000-0000-0000-0000-000000000000/offboarding-preview", "", ""), 404)
 	var other string
 	if err := admin.QueryRow(ctx, "SELECT id FROM projects WHERE org_id<>$1 LIMIT 1", org).Scan(&other); err != nil {
@@ -107,9 +114,35 @@ func TestOffboardingPreview(t *testing.T) {
 	if got := preview(sibling); !reflect.DeepEqual(got, empty) || got["runCount"] != float64(0) {
 		t.Fatal("project totals leaked", got)
 	}
+	exec(`INSERT INTO invitations(org_id,organization,recipient,issuer,role)
+        SELECT o.id,o.name,u.id,a.id,'viewer' FROM organizations o, users u, users a
+        WHERE o.id=$1 AND a.name=$2 AND u.name='sam'`, org, "owner-"+org)
+	// Expired invitations can remain pending until the next invitation action.
+	exec(`INSERT INTO invitations(org_id,organization,recipient,issuer,role,created_at,expires_at)
+ SELECT o.id,o.name,u.id,a.id,'viewer',now()-interval '25 hours',now()-interval '1 hour'
+ FROM organizations o,users u,users a WHERE o.id=$1 AND a.name=$2 AND u.name='bob'`, org, "owner-"+org)
+	wantOrg := map[string]any{
+		"organizationId": org, "projects": float64(2), "members": float64(5),
+		"owners": float64(1), "invitations": float64(1), "runCount": float64(6),
+		"unfinishedJobs": float64(1), "reservedUnits": float64(300), "reports": expected["reports"],
+	}
+	if got := check(t, owner.request("GET", orgPath, "", ""), 200); !reflect.DeepEqual(got, wantOrg) {
+		t.Fatal("wrong organization inventory", got)
+	}
+	exec("UPDATE invitations SET state='revoked' WHERE org_id=$1", org)
 	check(t, owner.request("POST", "runs/"+queued+"/cancel", "", ""), 200)
+	for _, key := range []string{"invitations", "unfinishedJobs", "reservedUnits"} {
+		wantOrg[key] = float64(0)
+	}
+	if got := check(t, owner.request("GET", orgPath, "", ""), 200); !reflect.DeepEqual(got, wantOrg) {
+		t.Fatal("stale organization inventory", got)
+	}
 	if got := preview(owner.project); got["unfinishedJobs"] != float64(0) || got["reservedUnits"] != float64(0) {
 		t.Fatal("stale settlement", got)
 	}
 	check(t, owner.request("GET", path, "", ""), 429)
+	for range 5 {
+		check(t, owner.request("GET", orgPath, "", ""), 200)
+	}
+	check(t, owner.request("GET", orgPath, "", ""), 429)
 }

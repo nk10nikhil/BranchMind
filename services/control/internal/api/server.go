@@ -168,6 +168,7 @@ func New(db *pgxpool.Pool, origin string, revisions Environments) (*API, error) 
 	a.handle("POST /v1/integrations/github/deliveries/{id}/reconcile", "admin", 204, reconcileCheck)
 	a.handle("GET /v1/organizations/{id}/audit", "admin", 200, audit)
 	a.handle("GET /v1/organizations/{id}/retention", "admin", 200, retention)
+	a.handle("GET /v1/organizations/{id}/offboarding-preview", "admin", 200, organizationPreview)
 	return a, nil
 }
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {

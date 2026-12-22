@@ -1639,6 +1639,35 @@
         },
         "description": "Read-only snapshot of project work and report retention. Requires an owner authenticated within five minutes. No confirmation or deletion is accepted."
       }
+    },
+    "/v1/organizations/{id}/offboarding-preview": {
+      "get": {
+        "operationId": "previewOrganizationOffboarding",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationImpact"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Local organization counts only. Requires an owner authenticated within five minutes. No identifiers for individual members or reports. Excludes provider bindings, backups and exports."
+      }
     }
   },
   "components": {
@@ -2696,6 +2725,58 @@
             "maximum": 2147483647
           },
           "policyVersions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "runCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unfinishedJobs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reservedUnits": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reports": {
+            "$ref": "#/components/schemas/Retention"
+          }
+        }
+      },
+      "OrganizationImpact": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "organizationId",
+          "projects",
+          "members",
+          "owners",
+          "invitations",
+          "runCount",
+          "unfinishedJobs",
+          "reservedUnits",
+          "reports"
+        ],
+        "properties": {
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projects": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "members": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "owners": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "invitations": {
             "type": "integer",
             "minimum": 0
           },

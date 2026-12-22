@@ -41,3 +41,9 @@ An owner who signed in within five minutes can request `GET /v1/projects/{id}/of
 The route accepts no query, body or confirmation. It cannot cancel jobs, delete data, or authorize subsequent cleanup. A future deletion workflow must independently verify the current role, recent login, project version, current work and legal holds in its transaction.
 
 From the dashboard select the project, then choose **Preview project offboarding** below the organization retention controls. The panel resets when the selected project or version changes. Refresh to check current counts. See the [mobile](../verification/impact-360.png) and [desktop](../verification/impact-1280.png) examples.
+
+## Organization offboarding preview
+
+A recently authenticated owner can request `GET /v1/organizations/{id}/offboarding-preview` with a matching organization header. The five-minute sign-in window and count-only restrictions also apply here. This scope has its own ten-read allowance per account per minute. Projects, members, owners, invitations, jobs, reservations and reports share a single PostgreSQL statement snapshot. Owners are a subset of members. Invitations exclude expired, revoked and accepted records. Grouped access counts are independent of job counts.
+
+Provider bindings, backups, orphan files, prior exports and legal hold decisions are outside both previews. Neither route can authorize or start offboarding. The worker's existing report expiry mechanism is independent.

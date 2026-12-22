@@ -54,8 +54,8 @@ func TestProgressPlan(t *testing.T) {
 		t.Fatal("missing progress", err)
 	}
 
-	t.Run("ProjectImpact", func(t *testing.T) {
-		rows, err := tx.Query(ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT TEXT) "+impactQuery, org, project)
+	checkPlan := func(t *testing.T, query string, args ...any) {
+		rows, err := tx.Query(ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT TEXT) "+query, args...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -73,6 +73,17 @@ func TestProgressPlan(t *testing.T) {
 		if err := rows.Err(); err != nil {
 			t.Fatal(err)
 		}
+
+	}
+	t.Run("OrganizationImpact", func(t *testing.T) {
+		checkPlan(t, organizationImpactQuery, org)
+		view, err := scanOrganizationImpact(tx.QueryRow(ctx, organizationImpactQuery, org))
+		if err != nil || view != (organizationImpact{OrganizationID: org, Projects: 1, Members: 5, Owners: 1, RunCount: 100000, Reports: reportCounts{Unmanaged: 5000}}) {
+			t.Fatal("unexpected organization totals", view, err)
+		}
+	})
+	t.Run("ProjectImpact", func(t *testing.T) {
+		checkPlan(t, impactQuery, org, project)
 		impact, err := scanImpact(tx.QueryRow(ctx, impactQuery, org, project))
 		if err != nil || impact.ProjectID != project || impact.RunCount != 100000 || impact.UnfinishedJobs != 0 || impact.ReservedUnits != 0 || impact.Reports != (reportCounts{Unmanaged: 5000}) {
 			t.Fatal("unexpected cross-project counts", impact, err)
