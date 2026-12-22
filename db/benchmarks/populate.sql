@@ -74,3 +74,12 @@ ANALYZE repository_bindings;
 ANALYZE webhook_receipts;
 ANALYZE github_outbox;
 ANALYZE github_comparisons;
+
+-- Representative final projections. Never store user strings or network data.
+INSERT INTO exploration_progress(org_id,run_id,attempt,snapshot)
+ SELECT p.org_id,p.run_id,p.attempt,jsonb_build_object('transitions',75,'pruned',0,'nodes',graph.nodes)
+ FROM reports p CROSS JOIN (
+   SELECT jsonb_agg(jsonb_build_object('from',i-1,'action',CASE WHEN i=0 THEN 'start' ELSE 'key' END,
+     'difference',i=7) ORDER BY i) AS nodes FROM generate_series(0,7) AS i
+ ) graph;
+VACUUM ANALYZE exploration_progress;

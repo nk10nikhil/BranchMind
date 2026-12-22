@@ -1,0 +1,56 @@
+//go:build profile
+
+package api
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+// Use the exact runtime projection, including role policies and expiry.
+func TestProgressPlan(t *testing.T) {
+	if os.Getenv("BM_CONTROL_TEST") != "disposable" {
+		t.Fatal("use make profile")
+	}
+	ctx := t.Context()
+	admin := pool(t, "bm_migrate")
+	var org, actor, run string
+	if err := admin.QueryRow(ctx, `SELECT r.org_id,r.actor_id,r.id FROM runs r
+ JOIN organizations o ON r.org_id=o.id WHERE o.name='Atlas' AND r.seed=10000
+ AND (SELECT count(*) FROM exploration_progress)=10000`).Scan(&org, &actor, &run); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool(t, "bm_api").Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "SELECT set_config('bm.org',$1,true), set_config('bm.actor',$2,true)", org, actor); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := tx.Query(ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT TEXT) "+progressQuery, org, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var line string
+		if err = rows.Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		t.Log(line)
+		for _, table := range []string{"jobs ", "runs ", "run_events ", "job_attempts ", "exploration_progress "} {
+			if strings.Contains(line, "Seq Scan on "+table) {
+				t.Errorf("unexpected full scan on %s", table)
+			}
+		}
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	var result progressView
+	if err = tx.QueryRow(ctx, progressQuery, org, run).Scan(&result.Status, &result.Elapsed, &result.Remaining, &result.Workers, &result.Attempt, &result.Snapshot); err != nil || result.Snapshot == nil || len(result.Snapshot.Nodes) != 8 {
+		t.Fatal("missing progress", err)
+	}
+}

@@ -47,3 +47,7 @@ The noisy tenant filled both worker slots across three projects, leaving its oth
 ## Two-minute scripted browser soak
 
 On the same host, `make soak` started Chromium 161.0.8219.4 in 52 ms and ran two concurrent fixture pairs continuously for 120,274 ms. All 1,498 inversions produced the expected IDs, both submissions returned HTTP 200 and every batch ended with zero browser contexts. [Raw samples](benchmarks/soak.json) give p50 151 ms, p95 170 ms and p99 184 ms. Node consumed 67,168 ms CPU and reached 306,524 KiB peak RSS. The event loop p95 delay was 10.75 ms. Available memory stayed above 5,961 MiB. Serialized semantic traces totaled 9,515,296 bytes. RSS samples every 25 batches rose from 174,708 to 283,156 KiB with intervening declines. This short run does not establish steady-state memory use. Measure browser subprocesses and run a longer observation before sizing a fleet.
+
+## Live execution query
+
+On 2026-12-22, `make profile` loaded 10,000 eight-node progress snapshots alongside 200,000 runs. Under the restricted API role the exact progress query took 0.329 ms in a single EXPLAIN ANALYZE. PostgreSQL used indexes for the run, job, attempt, snapshot, expiry and event lookups. Only the small membership table had sequential scans. The profile verifies the returned graph and rejects sequential scans on the five large run and progress tables. This measures a local database statement with a small projection, excluding HTTP, larger graphs and production contention.
