@@ -327,6 +327,27 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 					if err = retry(); !errors.As(err, &after) || after.After <= 0 || f.patches != 0 {
 						t.Fatal("active run must defer publication", err)
 					}
+					if err := batch.Finish(ctx, claimed, err); !errors.Is(err, ErrLost) {
+						t.Fatal("duplicate deferral changed the budget", err)
+					}
+					if _, err := batch.Claim(ctx); !errors.Is(err, pgx.ErrNoRows) {
+						t.Fatal("deferral was immediately claimable", err)
+					}
+					var deadline time.Time
+					if err := admin.QueryRow(ctx, "SELECT deadline FROM github_outbox WHERE org_id=$1 AND delivery_id=$2", org, d.ID).Scan(&deadline); err != nil {
+						t.Fatal(err)
+					}
+					// More than five healthy observations may fit within the
+					// original ten-minute deadline. Never restart the comparison.
+					for range 6 {
+						if err = retry(); !errors.As(err, &after) || after.After < time.Minute || f.compares != 1 || f.patches != 0 {
+							t.Fatal("polling exhausted delivery", err)
+						}
+					}
+					var spent int
+					if err := admin.QueryRow(ctx, "SELECT attempts FROM github_outbox WHERE org_id=$1 AND delivery_id=$2 AND state='pending' AND deadline=$3 AND available_at<=deadline AND claim_id IS NULL", org, d.ID, deadline).Scan(&spent); err != nil || spent != 1 {
+						t.Fatal("only the initial provider failure should be charged", spent, err)
+					}
 					complete()
 				}
 				err = retry()

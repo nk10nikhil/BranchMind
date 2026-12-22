@@ -84,6 +84,26 @@ func (b Batch) Finish(ctx context.Context, w Work, outcome error) error {
 		}
 	}
 	return b.withDeliveryWrite(ctx, func(tx pgx.Tx) error {
+		// Polling existing work is not a provider failure. Return this claim's
+		// attempt only for its exact binding. Keep the original hard deadline.
+		if wait, ok := outcome.(*comparisonWait); ok && !w.ReconcileOnly {
+			tag, err := tx.Exec(ctx, `UPDATE github_outbox g
+        SET attempts=attempts-1,claim_id=NULL,lease_until=NULL,
+            available_at=least(deadline,clock_timestamp()+interval '1 minute')
+        WHERE org_id=$1 AND delivery_id=$2 AND claim_id=$3 AND attempts>0
+          AND state='pending' AND reconcile_requested_at IS NULL
+          AND lease_until>clock_timestamp() AND deadline>clock_timestamp()
+          AND EXISTS(SELECT FROM github_comparisons c
+            WHERE (c.org_id,c.delivery_id,c.run_id)=(g.org_id,g.delivery_id,$4))`,
+				w.Org, w.ID, w.Claim, wait.run)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() != 1 {
+				return ErrLost
+			}
+			return nil
+		}
 		tag, err := tx.Exec(ctx, `UPDATE github_outbox SET claim_id=NULL,lease_until=NULL,
   state=CASE WHEN $4='pending' AND (attempts>=5 OR clock_timestamp()+$5*interval '1 second'>=deadline) THEN 'dead' ELSE $4 END,
   available_at=clock_timestamp()+$5*interval '1 second'

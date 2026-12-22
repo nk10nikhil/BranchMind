@@ -37,6 +37,13 @@ func (b Batch) BindRun(ctx context.Context, w Work, run string, a, h Preview) er
 	})
 }
 
+// Only the evidence read can identify a healthy bound comparison. An
+// ordinary provider Retry, even with the same delay, still spends an attempt.
+type comparisonWait struct{ run string }
+
+func (w *comparisonWait) Error() string { return "waiting for bound comparison" }
+func (w *comparisonWait) Unwrap() error { return &Retry{After: time.Minute} }
+
 // evidence distinguishes an unbound delivery from a lost lease and from a
 // bound run that is still running. Only an unbound delivery can start work.
 func (b Batch) evidence(ctx context.Context, w Work, a, h Preview) (Outcome, error) {
@@ -63,7 +70,7 @@ func (b Batch) evidence(ctx context.Context, w Work, a, h Preview) (Outcome, err
 	}
 	switch status {
 	case "queued", "preparing", "exploring", "confirming", "finalizing":
-		return Outcome{}, &Retry{After: time.Minute}
+		return Outcome{}, &comparisonWait{run: out.Run}
 	case "completed":
 		if fresh {
 			return out, nil
