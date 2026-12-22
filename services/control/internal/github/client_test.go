@@ -16,6 +16,7 @@ import (
 )
 
 type fakeProvider struct {
+	changeCheck                      func(string, map[string]any)
 	listing                          any
 	losePatch                        bool
 	readOnly                         bool
@@ -25,6 +26,14 @@ type fakeProvider struct {
 	tokens, posts, compares, patches int
 	state, conclusion, details       string
 	throttle, changed, ambiguous     bool
+}
+
+func (f *fakeProvider) checkResponse(method string) map[string]any {
+	check := map[string]any{"id": 45, "app": map[string]int{"id": 71}, "name": "BranchMind", "head_sha": f.d.Head, "status": f.state, "external_id": f.d.ID, "conclusion": f.conclusion, "details_url": f.details}
+	if f.changeCheck != nil {
+		f.changeCheck(method, check)
+	}
+	return check
 }
 
 func (f *fakeProvider) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -84,7 +93,7 @@ func (f *fakeProvider) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		checks := []any{}
 		if f.state != "" {
-			checks = append(checks, map[string]any{"id": 45, "external_id": f.d.ID, "head_sha": f.d.Head, "status": f.state, "conclusion": f.conclusion, "details_url": f.details})
+			checks = append(checks, f.checkResponse("GET"))
 		}
 		return response(map[string]any{"total_count": len(checks), "check_runs": checks})
 	case "POST /repos/test/renamed/check-runs":
@@ -97,7 +106,7 @@ func (f *fakeProvider) RoundTrip(r *http.Request) (*http.Response, error) {
 		if f.ambiguous {
 			return nil, fmt.Errorf("synthetic response loss")
 		}
-		return response(map[string]any{"id": 45, "head_sha": f.d.Head})
+		return response(f.checkResponse("POST"))
 	case "PATCH /repos/test/renamed/check-runs/45":
 		var data map[string]string
 		if json.NewDecoder(r.Body).Decode(&data) != nil || data["details_url"] != f.details || len(data) != 2+min(len(f.details), 1) {
@@ -109,7 +118,7 @@ func (f *fakeProvider) RoundTrip(r *http.Request) (*http.Response, error) {
 		if f.losePatch {
 			return nil, fmt.Errorf("lost PATCH response")
 		}
-		return response(map[string]any{"id": 45, "head_sha": f.d.Head, "conclusion": f.conclusion, "details_url": f.details, "status": f.state, "external_id": f.d.ID})
+		return response(f.checkResponse("PATCH"))
 	}
 	t.Fatal("unplanned request")
 	return nil, ErrDenied
@@ -178,7 +187,7 @@ func TestAmbiguousCheckListsCannotPublish(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := Delivery{ID: firstID, Installation: 18, Repository: 23, Number: 4, Action: "opened", Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40)}
-	existing := map[string]any{"id": 12, "external_id": firstID, "head_sha": d.Head, "status": "completed"}
+	existing := map[string]any{"app": map[string]int{"id": 71}, "name": "BranchMind", "id": 12, "external_id": firstID, "head_sha": d.Head, "status": "completed"}
 	for i, listing := range []any{
 		map[string]any{}, map[string]any{"check_runs": []any{}}, map[string]any{"total_count": 0}, map[string]any{"total_count": 0, "check_runs": nil}, map[string]any{"total_count": 1, "check_runs": []any{map[string]any{}}},
 		map[string]any{"total_count": 2, "check_runs": []any{existing, existing}},
@@ -236,7 +245,7 @@ func TestReconcileJournaledCheck(t *testing.T) {
 			case "pending":
 				f.state = "in_progress"
 			case "duplicate":
-				v := map[string]any{"id": 45, "external_id": d.ID, "head_sha": d.Head, "status": f.state, "conclusion": f.conclusion, "details_url": f.details}
+				v := f.checkResponse("GET")
 				f.listing = map[string]any{"total_count": 2, "check_runs": []any{v, v}}
 			case "wrong ID":
 				pub.prior.ID++
@@ -262,5 +271,46 @@ func TestReconcileJournaledCheck(t *testing.T) {
 				t.Fatalf("expected initial and final authority checks, got %d", fences)
 			}
 		})
+	}
+}
+
+func TestCheckResponseIdentity(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Delivery{ID: firstID, Installation: 18, Repository: 23, Number: 4, Action: "opened", Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40)}
+	for _, method := range []string{"GET", "POST", "PATCH"} {
+		for _, field := range []string{"app", "name", "head_sha", "external_id", "status"} {
+			t.Run(method+"/"+field, func(t *testing.T) {
+				f := &fakeProvider{t: t, key: key, d: d}
+				if method == "GET" {
+					f.state = "in_progress"
+				}
+				f.changeCheck = func(m string, v map[string]any) {
+					if m == method {
+						switch field {
+						case "app":
+							v[field] = map[string]int{"id": 72}
+						case "external_id":
+							delete(v, field)
+						default:
+							v[field] = "wrong"
+						}
+					}
+				}
+				c, err := NewClient(f, key, "client", 18, 23, 71)
+				if err != nil {
+					t.Fatal(err)
+				}
+				err = c.dispatch(t.Context(), d, f, func(context.Context, Delivery, Preview, Preview) (Outcome, error) {
+					f.compares++
+					return Outcome{Verdict: "blocking"}, nil
+				}, publication{check: func(context.Context) error { return nil }, record: func(context.Context, intent) error { return nil }})
+				if !errors.Is(err, ErrProvider) || method != "PATCH" && (f.compares != 0 || f.patches != 0) || method == "GET" && f.posts != 0 {
+					t.Fatal("accepted mismatched Check metadata", err, f.posts, f.compares, f.patches)
+				}
+			})
+		}
 	}
 }

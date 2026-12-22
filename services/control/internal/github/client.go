@@ -227,6 +227,23 @@ type publication struct {
 	record          func(context.Context, intent) error
 }
 
+// Query filters are not identity evidence. Validate every response,
+// including creation acknowledgments and ambiguous publication recovery.
+type providerCheck struct {
+	ID         int64
+	App        struct{ ID int64 }
+	Name       string
+	External   string `json:"external_id"`
+	Head       string `json:"head_sha"`
+	Status     string
+	Conclusion string
+	Details    string `json:"details_url"`
+}
+
+func (v providerCheck) belongs(app int64, head string) bool {
+	return v.ID > 0 && v.App.ID == app && v.Name == "BranchMind" && v.Head == head && v.External != ""
+}
+
 func (client *Client) dispatch(ctx context.Context, d Delivery, resolver Resolver, compare Compare, pub publication) error {
 	if err := pub.check(ctx); err != nil {
 		return err
@@ -244,15 +261,8 @@ func (client *Client) dispatch(ctx context.Context, d Delivery, resolver Resolve
 	}
 	// Reconcile an ambiguous prior write before creating another Check.
 	var list struct {
-		Total *int `json:"total_count"`
-		Items []struct {
-			ID         int64
-			External   string `json:"external_id"`
-			Head       string `json:"head_sha"`
-			Status     string
-			Conclusion string
-			Details    string `json:"details_url"`
-		} `json:"check_runs"`
+		Total *int            `json:"total_count"`
+		Items []providerCheck `json:"check_runs"`
 	}
 	if err = c.call(ctx, "GET", path+"/commits/"+d.Head+"/check-runs?check_name=BranchMind&filter=all&per_page=100&app_id="+strconv.FormatInt(c.appID, 10), nil, &list); err != nil {
 		return err
@@ -263,7 +273,7 @@ func (client *Client) dispatch(ctx context.Context, d Delivery, resolver Resolve
 	var id int64
 	completed := false
 	for _, v := range list.Items {
-		if v.ID <= 0 || v.Head != d.Head || v.External == "" || (v.Status != "completed" && v.Status != "queued" && v.Status != "in_progress") {
+		if !v.belongs(c.appID, d.Head) || (v.Status != "completed" && v.Status != "queued" && v.Status != "in_progress") {
 			return ErrProvider
 		}
 		if v.External != d.ID {
@@ -290,10 +300,7 @@ func (client *Client) dispatch(ctx context.Context, d Delivery, resolver Resolve
 		return ErrProvider
 	}
 	if id == 0 {
-		var check struct {
-			ID   int64
-			Head string `json:"head_sha"`
-		}
+		var check providerCheck
 		request := map[string]string{"name": "BranchMind", "status": "in_progress", "head_sha": d.Head, "external_id": d.ID}
 		path, _, err = c.current(ctx, d)
 		if err != nil {
@@ -305,7 +312,7 @@ func (client *Client) dispatch(ctx context.Context, d Delivery, resolver Resolve
 		if err = c.call(ctx, "POST", path+"/check-runs", request, &check); err != nil {
 			return err
 		}
-		if check.ID <= 0 || check.Head != d.Head {
+		if !check.belongs(c.appID, d.Head) || check.External != d.ID || check.Status != "in_progress" || check.Conclusion != "" {
 			return ErrProvider
 		}
 		id = check.ID
@@ -340,14 +347,7 @@ func (client *Client) dispatch(ctx context.Context, d Delivery, resolver Resolve
 	if err != nil {
 		return err
 	}
-	var updated struct {
-		ID         int64
-		Head       string `json:"head_sha"`
-		Conclusion string
-		Status     string
-		External   string `json:"external_id"`
-		Details    string `json:"details_url"`
-	}
+	var updated providerCheck
 	patch := map[string]string{"status": "completed", "conclusion": result.Conclusion}
 	if !verified && pub.origin != "" {
 		// Pin the public landing page explicitly instead of relying on an
@@ -377,7 +377,7 @@ func (client *Client) dispatch(ctx context.Context, d Delivery, resolver Resolve
 	if err != nil {
 		return err
 	}
-	if updated.Status != "completed" || updated.External != d.ID || updated.Head != d.Head || expected(updated.ID, updated.Conclusion, updated.Details) != want {
+	if updated.Status != "completed" || updated.External != d.ID || !updated.belongs(c.appID, d.Head) || expected(updated.ID, updated.Conclusion, updated.Details) != want {
 		return ErrProvider
 	}
 	return nil
