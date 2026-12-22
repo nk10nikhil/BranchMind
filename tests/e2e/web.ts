@@ -627,15 +627,19 @@ try {
         await click("Confirm hold");
         await hold.getByText("Report on hold", { exact: true }).waitFor();
         await click("Hide report hold");
-        for (const [show, hide] of [
-          ["Report retention", "Hide retention"],
-          ["Preview project offboarding", "Hide offboarding preview"],
-          ["Preview organization offboarding", "Hide organization preview"],
+        for (const [show, region] of [
+          ["Report retention", "Report retention"],
+          ["Preview project offboarding", "Project offboarding"],
+          ["Preview organization offboarding", "Organization offboarding"],
         ] as const) {
           await click(show);
-          await page.getByText(/On hold 1 · Included in active/).waitFor();
-          await click(hide);
+          await page
+            .getByRole("region", { name: region })
+            .getByText(/On hold 1 · Included in active/)
+            .waitFor();
         }
+        await click("View audit log");
+        await page.getByText("report.held", { exact: true }).waitFor();
         await click("Check report hold");
         await click("Refresh hold");
         await click("Release hold");
@@ -660,6 +664,14 @@ try {
         }
         await click("Confirm release");
         await hold.getByText("Standard report retention").waitFor();
+        assert.equal(
+          await page.getByText(/On hold 1 · Included in active/).count(),
+          0,
+        );
+        assert.equal(
+          await page.getByText("report.held", { exact: true }).count(),
+          0,
+        );
         await click("Hide report hold");
         await click("View audit log");
         for (const action of ["report.held", "report.released"])

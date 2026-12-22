@@ -358,7 +358,15 @@ function Dashboard({
   const policy = usePolicy(org.id, project?.id);
   const [runs, setRuns] = useState<Schema["Run"][]>([]);
   const [usage, setUsage] = useState<Schema["Usage"]>();
-  const [audit, setAudit] = useState<Schema["AuditEvent"][]>();
+  const [retentionRevision, setRetentionRevision] = useState(0);
+  const [auditSnapshot, setAudit] = useState<{
+    revision: number;
+    items: Schema["AuditEvent"][];
+  }>();
+  const audit =
+    auditSnapshot?.revision === retentionRevision
+      ? auditSnapshot.items
+      : undefined;
   const [current, setCurrent] = useState<Schema["Run"]>();
   const [selected, setSelected] = useState(param("run"));
   const evidence = org.role !== "viewer";
@@ -894,6 +902,7 @@ function Dashboard({
           {org.role === "owner" && current.status === "completed" && (
             <ReportHold
               key={`hold:${org.id}:${current.id}`}
+              invalidate={() => setRetentionRevision((n) => n + 1)}
               org={org.id}
               id={current.id}
             />
@@ -934,11 +943,14 @@ function Dashboard({
                 setAudit(
                   audit
                     ? undefined
-                    : unwrap(
-                        await api.GET("/v1/organizations/{id}/audit", {
-                          params: { header, path: { id: org.id } },
-                        }),
-                      ).items,
+                    : {
+                        revision: retentionRevision,
+                        items: unwrap(
+                          await api.GET("/v1/organizations/{id}/audit", {
+                            params: { header, path: { id: org.id } },
+                          }),
+                        ).items,
+                      },
                 ),
               )
             }
@@ -953,15 +965,22 @@ function Dashboard({
           ))}
         </section>
       )}
-      {canManage && <Retention id={org.id} />}
+      {canManage && (
+        <Retention
+          key={`retention:${org.id}:${retentionRevision}`}
+          id={org.id}
+        />
+      )}
       {org.role === "owner" && project && (
         <Offboarding
-          key={`${org.id}:${project.id}:${project.version}`}
+          key={`${org.id}:${project.id}:${project.version}:${retentionRevision}`}
           org={org}
           project={project}
         />
       )}
-      {org.role === "owner" && <Offboarding key={org.id} org={org} />}
+      {org.role === "owner" && (
+        <Offboarding key={`org:${org.id}:${retentionRevision}`} org={org} />
+      )}
       <dialog
         ref={box}
         aria-labelledby="dialog-title"

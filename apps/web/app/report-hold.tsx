@@ -3,7 +3,15 @@
 import { useState } from "react";
 import { api, reason, unwrap, write, type Schema } from "./client";
 
-export function ReportHold({ org, id }: { org: string; id: string }) {
+export function ReportHold({
+  org,
+  id,
+  invalidate,
+}: {
+  org: string;
+  id: string;
+  invalidate: () => void;
+}) {
   const [snapshot, setSnapshot] = useState<Schema["ReportHold"]>();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
@@ -42,6 +50,8 @@ export function ReportHold({ org, id }: { org: string; id: string }) {
       setSnapshot(undefined);
       setMessage(reason(error));
     } finally {
+      // A lost POST response can still represent a committed change.
+      if (change) invalidate();
       setPending(false);
     }
   }
