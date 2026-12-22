@@ -3,7 +3,7 @@ import { compare, digest } from "../diff/compare.ts";
 import { confirm } from "../diff/confirm.ts";
 import { replay, type Targets } from "./pair.ts";
 import type { Config } from "../config/index.ts";
-import { search, type Execute } from "../explorer/search.ts";
+import { search, type Execute, type Progress } from "../explorer/search.ts";
 import { selectionActions } from "../explorer/selection.ts";
 import { contextOptions } from "../scheduler-browser/session.ts";
 import type { Action } from "../contracts/model.ts";
@@ -61,6 +61,7 @@ export async function analyze(
   cancel?: AbortSignal,
   trace?: PinnedTrace,
   scope?: "selection-v1",
+  onProgress?: (progress: Progress) => void,
 ) {
   const start = performance.now();
   const timeout = AbortSignal.timeout(config.budgets.wallSeconds * 1000);
@@ -71,14 +72,23 @@ export async function analyze(
     ? await reproduce(trace, execute, config, browser, signal)
     : await search(execute, config, {
         signal,
+        onProgress,
         ...(scope === "selection-v1"
           ? { grammar: selectionActions, prune: false }
           : {}),
       });
+  if (trace) onProgress?.(stats);
+  let transitions = stats.transitions;
+  const check: Execute = async (steps, inner) => {
+    const pair = await execute(steps, inner);
+    transitions += steps.length;
+    onProgress?.({ graph: stats.graph, transitions, pruned: stats.pruned });
+    return pair;
+  };
   const finding = found
     ? await confirm(
         found,
-        execute,
+        onProgress ? check : execute,
         config.budgets.transitions - stats.transitions,
         signal,
       )

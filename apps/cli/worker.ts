@@ -2,6 +2,7 @@ import { z } from "zod";
 import { documentFor } from "../../fixtures/combobox/server.ts";
 import { digest } from "../../packages/diff/compare.ts";
 import { defaults } from "../../packages/config/index.ts";
+import type { Progress } from "../../packages/explorer/search.ts";
 import { analyze } from "../../packages/replay/analyze.ts";
 import { fixturePair } from "../../fixtures/combobox/pair.ts";
 import { actionSchema } from "../../packages/codegen/manifest.ts";
@@ -26,6 +27,30 @@ const job = z.strictObject({
     })
     .optional(),
 });
+function progressWriter() {
+  let next = 0,
+    previous = -1,
+    sent = 0;
+  return ({ graph, transitions, pruned }: Progress, final = false) => {
+    // Reserve the last two lines for the final snapshot and job receipt.
+    if (
+      transitions === previous ||
+      (!final && (sent >= 1203 || performance.now() < next))
+    )
+      return;
+    if (graph.length > 250 || transitions > 1500)
+      throw Error("Progress budget exceeded");
+    const nodes = graph.map(({ from, action, difference }) => ({
+      from,
+      action: action?.kind ?? "start",
+      difference,
+    }));
+    console.log(JSON.stringify({ transitions, pruned, nodes }));
+    sent++;
+    previous = transitions;
+    next = performance.now() + 500;
+  };
+}
 async function main() {
   if (process.argv[2] === "--revisions") return revisions;
   let line = "";
@@ -42,16 +67,26 @@ async function main() {
     seed,
     budgets: { ...defaults.budgets, wallSeconds: budget },
   };
+  const progress =
+    process.env.BM_PROGRESS === "1" ? progressWriter() : undefined;
   const { id, report } = await save(
     await usingBrowser((browser) =>
       fixturePair(variant, (targets) =>
-        analyze(browser, targets, config, undefined, replay, scope),
+        analyze(browser, targets, config, undefined, replay, scope, progress),
       ),
     ),
     "worker",
   );
   const units = Math.ceil((performance.now() - start) / 1000);
   if (units > budget) throw Error("Deadline exceeded");
+  progress?.(
+    {
+      graph: report.stats.graph,
+      transitions: report.transitions,
+      pruned: report.stats.pruned,
+    },
+    true,
+  );
   return {
     reportId: id,
     verdict:

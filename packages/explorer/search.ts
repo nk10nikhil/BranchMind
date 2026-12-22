@@ -5,7 +5,20 @@ import { actions } from "./grammar.ts";
 
 export type Execute = (steps: Action[], signal?: AbortSignal) => Promise<Pair>;
 type Edge = { steps: Action[]; rank: number; tie: string; from: number };
+type Node = {
+  from: number;
+  action: Action | null;
+  key: string;
+  difference: boolean;
+};
+// Synchronous observers receive a view of the growing graph, not a copy.
+export type Progress = {
+  graph: readonly Readonly<Node>[];
+  transitions: number;
+  pruned: number;
+};
 type Options = {
+  onProgress?: (progress: Progress) => void;
   prune?: boolean;
   breadthFirst?: boolean;
   grammar?: typeof actions;
@@ -20,12 +33,7 @@ export async function search(run: Execute, c: Config, options: Options = {}) {
     : timeout;
   const frontier: Edge[] = [{ steps: [], rank: 0, tie: "", from: -1 }];
   const seen = new Map<string, Map<string, number>>();
-  const graph: {
-    from: number;
-    action: Action | null;
-    key: string;
-    difference: boolean;
-  }[] = [];
+  const graph: Node[] = [];
   let transitions = 0,
     pruned = 0,
     untested = 0,
@@ -104,6 +112,7 @@ export async function search(run: Execute, c: Config, options: Options = {}) {
       const shortest = bucket.get(canonical);
       if (shortest !== undefined && shortest <= steps.length) {
         pruned++;
+        options.onProgress?.({ graph, transitions, pruned });
         continue;
       }
       bucket.set(canonical, steps.length);
@@ -118,6 +127,7 @@ export async function search(run: Execute, c: Config, options: Options = {}) {
         key,
         difference: diff.divergence >= 0,
       }) - 1;
+    options.onProgress?.({ graph, transitions, pruned });
     if (diff.signature) return result("difference", pair);
     if (diff.divergence >= 0) review ??= pair;
     const generate = options.grammar ?? actions;

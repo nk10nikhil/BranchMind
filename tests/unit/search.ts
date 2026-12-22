@@ -180,3 +180,25 @@ test("priority search reopens a converged path with more depth remaining", async
     }
   }
 });
+
+test("observing progress accounts for pruned edges without changing the search", async () => {
+  const reference = await search(reset, defaults, { grammar });
+  let visited = 0,
+    pruned = 0,
+    transitions = -1;
+  const observed = await search(reset, defaults, {
+    grammar,
+    onProgress: (event) => {
+      assert.ok(event.transitions > transitions);
+      transitions = event.transitions;
+      if (event.graph.length === visited) pruned++;
+      else visited++;
+      assert.equal(event.pruned, pruned);
+      assert.deepEqual(event.graph, reference.graph.slice(0, visited));
+    },
+  });
+  assert.ok(pruned > 0);
+  assert.equal(observed.pruned, pruned);
+  assert.equal(observed.transitions, transitions);
+  assert.deepEqual(observed.graph, reference.graph);
+});
