@@ -56,6 +56,10 @@ Install both sets of locked dependencies with `make bootstrap web-install`. Run 
 
 Choose Alice to open Atlas, review the project limit, start a comparison, then download the replay. Owners and admins can [set the time limit](docs/verification/policy-360-light.png) for new comparisons. Sign out and try Bob to see an independent organization. Vera can read Atlas summaries but cannot execute runs or retrieve evidence. Run `make test-web` while both processes are running to exercise these paths. The database is disposable. Local report files persist after shutdown.
 
+## Compare the fix
+
+In **New comparison**, [choose the local environment](docs/verification/environment-360-light.png). The bundled broken candidate demonstrates the stale response. Select **base vs. fixed** and **Finite selection** for a [clean control report](docs/verification/fixed-report-1280-light.png). This checks distinct edits and both submission methods after all responses settle. **General editing** also explores other interactions and may exhaust its budget. A run receipt records the exact inputs, limits and configuration digest.
+
 ## Work with a team
 
 Use **Team access** as Alice to inspect [roles and revocation](docs/control/members.md). [Invite an existing local account](docs/verification/invite-360-light.png) or remove a member. Changes require recent sign-in and explicit confirmation. The role editor works on [mobile](docs/verification/team-360-dark.png) and [desktop](docs/verification/team-1280-dark.png). Search project history by run, revision, verdict or seed and refine the search by author, UTC date or rule. The [mobile review](docs/verification/history-360-dark.png) shows accepted findings separately from the original verdict. Downloads check [evidence integrity](docs/control/manifest.md) before producing a replay.
