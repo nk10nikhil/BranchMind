@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { monitorEventLoopDelay } from "node:perf_hooks";
+import { treeMemory } from "./memory.ts";
 import { chromium } from "playwright";
 import { fixturePair } from "../../fixtures/combobox/pair.ts";
 import { scripted } from "../../fixtures/combobox/controls.ts";
@@ -42,7 +43,11 @@ const signal = AbortSignal.any([
 const start = performance.now();
 const browser = await chromium.launch({ chromiumSandbox: true });
 const coldMs = Math.round(performance.now() - start);
-const rows: Record<string, string | number | number[] | undefined>[] = [];
+type TreeSample = Awaited<ReturnType<typeof treeMemory>> & { batch: number };
+const rows: Record<
+  string,
+  string | number | number[] | TreeSample[] | undefined
+>[] = [];
 try {
   await fixturePair("broken", async (targets) => {
     for (const pairs of soak ? [2] : [1, 5, 20]) {
@@ -69,6 +74,7 @@ try {
         errors = 0;
       let minAvailable = available;
       const rssKiB: number[] = [];
+      const memory: TreeSample[] = [];
       const maxRounds = soak ? 1200 : 3;
       for (let round = 0; round < maxRounds; round++) {
         const attempts = await Promise.allSettled(
@@ -94,8 +100,10 @@ try {
         errors += attempts.filter((a) => a.status === "rejected").length;
         if (browser.contexts().length) throw Error("Leaked browser context");
         minAvailable = Math.min(minAvailable, await availableMiB());
-        if (round % 25 === 0)
+        if (round % 25 === 0) {
           rssKiB.push(Math.round(process.memoryUsage.rss() / 1024));
+          if (soak) memory.push({ batch: round + 1, ...(await treeMemory()) });
+        }
         if (
           minAvailable < 1024 ||
           errors ||
@@ -123,7 +131,7 @@ try {
         nodePeakKiB: process.resourceUsage().maxRSS,
         eventLoopP95ms: lag.percentile(95) / 1e6,
         traceBytes,
-        ...(soak ? { rssKiB } : {}),
+        ...(soak ? { rssKiB, memory } : {}),
       });
       if (
         errors ||
