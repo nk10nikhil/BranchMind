@@ -20,10 +20,21 @@ type Work struct {
 
 var ErrLost = errors.New("delivery lease lost")
 
+// The opt-in is local to one transaction. Older dispatchers sharing a
+// role or pooled connection must never see recovery work as writable.
+func (b Batch) withDeliveryWrite(ctx context.Context, fn func(pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, b.Pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SET LOCAL bm.github_dispatch_version = '2'"); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
+}
+
 // One bounded claim. The provider call must run outside this transaction.
 func (b Batch) Claim(ctx context.Context) (Work, error) {
 	var w Work
-	err := pgx.BeginFunc(ctx, b.Pool, func(tx pgx.Tx) error {
+	err := b.withDeliveryWrite(ctx, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `WITH expired AS (
     SELECT org_id,delivery_id FROM github_outbox
     WHERE state='pending' AND (deadline<=clock_timestamp() OR attempts>=5)
@@ -72,18 +83,20 @@ func (b Batch) Finish(ctx context.Context, w Work, outcome error) error {
 			delay = max(delay, retry.After)
 		}
 	}
-	tag, err := b.Pool.Exec(ctx, `UPDATE github_outbox SET claim_id=NULL,lease_until=NULL,
+	return b.withDeliveryWrite(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE github_outbox SET claim_id=NULL,lease_until=NULL,
   state=CASE WHEN $4='pending' AND (attempts>=5 OR clock_timestamp()+$5*interval '1 second'>=deadline) THEN 'dead' ELSE $4 END,
   available_at=clock_timestamp()+$5*interval '1 second'
   WHERE org_id=$1 AND delivery_id=$2 AND claim_id=$3 AND lease_until>clock_timestamp() AND state='pending'`,
-		w.Org, w.ID, w.Claim, state, delay.Seconds())
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() != 1 {
-		return ErrLost
-	}
-	return nil
+			w.Org, w.ID, w.Claim, state, delay.Seconds())
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrLost
+		}
+		return nil
+	})
 }
 
 // The injected dispatcher owns provider authentication and revision resolution.

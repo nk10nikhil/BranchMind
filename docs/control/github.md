@@ -59,7 +59,7 @@ Migration 017 preserves the original source of a comparison independently of the
 
 ### One-time Check recovery
 
-Migration 019 supports an owner who lost the response to a final Check update. Stop any pre-019 dispatchers before using recovery. The default local daemon has no provider consumer. Exercise this with `make test-control` and mock routes only.
+Migration 019 supports an owner who lost the response to a final Check update. Apply migration 020 before using recovery. A transaction-local version marker keeps older scheduler claims and settlements away from recovery work during a rolling upgrade. Only a current dispatcher will process these requests. The default local daemon has no provider consumer. Exercise this with `make test-control` and mock routes only.
 
 Use a session authenticated within five minutes. Send `POST /v1/integrations/github/deliveries/{id}/reconcile` with the same origin, organization and write headers as other mutations. Supply only `{"headSha":"<40 lowercase hexadecimal characters>"}`. A 204 acknowledges scheduling. A 404 covers missing, ineligible, cross-organization and already requested deliveries. A 403 covers insufficient privileges or an old login.
 
