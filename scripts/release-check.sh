@@ -79,7 +79,7 @@ run 'verify including proof 1/3' make -j1 verify
 for n in 2 3; do
   run "proof $n/3" node tests/e2e/proof.ts
 done
-for target in test-infra web-install web-check web-build test-control restore upgrade test-provenance; do
+for target in test-infra web-install web-check web-build test-control restore upgrade capacity test-provenance; do
   run "$target" make -j1 "$target"
 done
 run 'image inputs and native builds' scripts/images-check.sh

@@ -109,3 +109,9 @@ recovery:
 .PHONY: github-journey
 github-journey:
 	scripts/github-journey.sh
+
+.PHONY: capacity soak
+capacity:
+	scripts/control-cluster.sh env BM_CONTROL_TEST=disposable bash -ec 'cd services/control && go test -race -count=1 -v -tags capacity -run "^TestAdmissionCapacity$$" ./internal/api'
+soak:
+	@node tests/load/pairs.ts --soak

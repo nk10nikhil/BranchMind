@@ -31,3 +31,19 @@ On 2026-12-21, make profile generated 200,000 runs and one million events under 
 ## Service-owned comparison cleanup
 
 On 2026-12-22, `make profile` on PostgreSQL 18.7 added 10,000 historical GitHub comparison links to the 200,000 settled runs and one million events. Under the scheduler role the empty cancellation query touched one shared buffer and took 0.069 ms. Lookup by run ID took 0.065 ms. The empty recovery scan took 0.032 ms. These are individual post-vacuum server timings. A queue with unfinished work or lock contention needs separate measurements. The literal history search with no match took 43.730 ms, versus 0.388 ms for the deep cursor page.
+
+## Noisy tenant and bounded overload
+
+On 2026-12-22, three fresh `make capacity` trials used PostgreSQL 18.7, Go 1.27.5 with race instrumentation and the local HTTP handlers. The [raw microsecond samples](benchmarks/handler-queue.json) include the initial burst after login and synthetic project setup. Each trial submitted 60 simultaneous requests from six sessions sharing one actor, with an eight-connection API pool. Forty admissions succeeded and 20 returned 429 with Retry-After. No 5xx responses occurred. The pool recorded 132 empty acquisitions per trial, including setup.
+
+| Trial | Admission p95 ms | Throttle p95 ms | Summary p95 ms | Quiet tenant admission through claim ms |
+|---|---:|---:|---:|---:|
+| 1 | 122.309 | 128.151 | 17.905 | 8.165 |
+| 2 | 124.892 | 130.502 | 25.425 | 7.250 |
+| 3 | 128.507 | 135.115 | 23.021 | 8.408 |
+
+The noisy tenant filled both worker slots across three projects, leaving its other jobs queued. The quiet tenant obtained the next claim. Each trial settled 41 synthetic jobs exactly once and read 80 summaries concurrently. Total measured handler and queue time was 344–367 ms per trial. This isolates local handler, database and scheduler work. It excludes browser execution, external network, TLS and service startup. Browser soak and type checking shared this workstation during the measurements. No production latency or fairness commitment follows from this short test.
+
+## Two-minute scripted browser soak
+
+On the same host, `make soak` started Chromium 161.0.8219.4 in 52 ms and ran two concurrent fixture pairs continuously for 120,274 ms. All 1,498 inversions produced the expected IDs, both submissions returned HTTP 200 and every batch ended with zero browser contexts. [Raw samples](benchmarks/soak.json) give p50 151 ms, p95 170 ms and p99 184 ms. Node consumed 67,168 ms CPU and reached 306,524 KiB peak RSS. The event loop p95 delay was 10.75 ms. Available memory stayed above 5,961 MiB. Serialized semantic traces totaled 9,515,296 bytes. RSS samples every 25 batches rose from 174,708 to 283,156 KiB with intervening declines. This short run does not establish steady-state memory use. Measure browser subprocesses and run a longer observation before sizing a fleet.

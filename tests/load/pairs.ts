@@ -15,30 +15,37 @@ async function availableMiB() {
   )?.[1];
   let mib = Math.floor(Number(match[1]) / 1024);
   if (cgroup && !cgroup.includes("..")) {
-    const root = "/sys/fs/cgroup" + cgroup;
-    const limit = await readFile(root + "/memory.max", "utf8").catch(
+    const root = `/sys/fs/cgroup${cgroup}`;
+    const limit = await readFile(`${root}/memory.max`, "utf8").catch(
       (err: NodeJS.ErrnoException) => {
         if (err.code === "ENOENT") return "max";
         throw err;
       },
     );
     if (limit.trim() !== "max") {
-      const used = await readFile(root + "/memory.current", "utf8");
+      const used = await readFile(`${root}/memory.current`, "utf8");
       mib = Math.min(mib, Math.floor((Number(limit) - Number(used)) / 1048576));
     }
   }
   return mib;
 }
+const soak = process.argv[2] === "--soak";
+if (process.argv.length > (soak ? 3 : 2))
+  throw Error("Expected only optional --soak");
+const duration = soak ? 120_000 : 0;
 const cancel = new AbortController();
 process.once("SIGINT", () => cancel.abort());
-const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(120000)]);
+const signal = AbortSignal.any([
+  cancel.signal,
+  AbortSignal.timeout(120000 + duration),
+]);
 const start = performance.now();
 const browser = await chromium.launch({ chromiumSandbox: true });
 const coldMs = Math.round(performance.now() - start);
 const rows: Record<string, string | number | number[] | undefined>[] = [];
 try {
   await fixturePair("broken", async (targets) => {
-    for (const pairs of [1, 5, 20]) {
+    for (const pairs of soak ? [2] : [1, 5, 20]) {
       signal.throwIfAborted();
       const available = await availableMiB();
       if (
@@ -61,7 +68,9 @@ try {
       let traceBytes = 0,
         errors = 0;
       let minAvailable = available;
-      for (let round = 0; round < 3; round++) {
+      const rssKiB: number[] = [];
+      const maxRounds = soak ? 1200 : 3;
+      for (let round = 0; round < maxRounds; round++) {
         const attempts = await Promise.allSettled(
           Array.from({ length: pairs }, async () => {
             const t = performance.now();
@@ -85,7 +94,15 @@ try {
         errors += attempts.filter((a) => a.status === "rejected").length;
         if (browser.contexts().length) throw Error("Leaked browser context");
         minAvailable = Math.min(minAvailable, await availableMiB());
-        if (minAvailable < 1024 || errors || signal.aborted) break;
+        if (round % 25 === 0)
+          rssKiB.push(Math.round(process.memoryUsage.rss() / 1024));
+        if (
+          minAvailable < 1024 ||
+          errors ||
+          signal.aborted ||
+          (soak && performance.now() - before >= duration)
+        )
+          break;
       }
       lag.disable();
       const usage = process.cpuUsage(cpu);
@@ -106,8 +123,16 @@ try {
         nodePeakKiB: process.resourceUsage().maxRSS,
         eventLoopP95ms: lag.percentile(95) / 1e6,
         traceBytes,
+        ...(soak ? { rssKiB } : {}),
       });
-      if (errors || samples.length !== pairs * 3) {
+      if (
+        errors ||
+        minAvailable < 1024 ||
+        signal.aborted ||
+        (soak
+          ? performance.now() - before < duration
+          : samples.length !== pairs * 3)
+      ) {
         process.exitCode = 3;
         break;
       }
@@ -118,7 +143,7 @@ try {
   console.log(
     JSON.stringify({
       version: 1,
-      scope: "local-scripted-inversion",
+      scope: soak ? "local-scripted-soak" : "local-scripted-inversion",
       node: process.version,
       chromium: browser.version(),
       coldMs,
