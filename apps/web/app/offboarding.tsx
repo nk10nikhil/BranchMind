@@ -6,33 +6,42 @@ export function Offboarding({
   org,
   project,
 }: {
-  org: string;
-  project: Schema["Project"];
+  org: Schema["Organization"];
+  project?: Schema["Project"];
 }) {
-  const [impact, setImpact] = useState<Schema["OffboardingImpact"]>();
+  const [impact, setImpact] = useState<
+    Schema["OffboardingImpact"] | Schema["OrganizationImpact"]
+  >();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   async function preview() {
     setPending(true);
     setMessage("");
     try {
-      const result = await api.GET("/v1/projects/{id}/offboarding-preview", {
-        params: {
-          header: { "X-Organization-ID": org },
-          path: { id: project.id },
-        },
-      });
+      const params = {
+        header: { "X-Organization-ID": org.id },
+        path: { id: project?.id ?? org.id },
+      };
+      const result = project
+        ? await api.GET("/v1/projects/{id}/offboarding-preview", { params })
+        : await api.GET("/v1/organizations/{id}/offboarding-preview", {
+            params,
+          });
       if (result.error?.code === "recent_login_required")
         throw Error(
-          "Sign out and sign back in to preview this project within five minutes of login.",
+          "Sign out and back in. Open the preview within five minutes of signing in.",
         );
-      const view = unwrap(result);
+      const view = unwrap<
+        Schema["OffboardingImpact"] | Schema["OrganizationImpact"]
+      >(result);
       if (
-        view.projectId !== project.id ||
-        view.projectVersion !== project.version
+        "projectId" in view
+          ? view.projectId !== project?.id ||
+            view.projectVersion !== project.version
+          : project || view.organizationId !== org.id
       )
         throw Error(
-          "Project details changed. Reload the project before checking again.",
+          "The selected scope changed. Reload the workspace before checking again.",
         );
       setImpact(view);
     } catch (error) {
@@ -46,7 +55,7 @@ export function Offboarding({
   return (
     <section
       className="offboarding"
-      aria-label="Project offboarding"
+      aria-label={project ? "Project offboarding" : "Organization offboarding"}
       aria-busy={pending}
     >
       <button
@@ -56,18 +65,25 @@ export function Offboarding({
         onClick={() => (impact ? setImpact(undefined) : void preview())}
       >
         {impact
-          ? "Hide offboarding preview"
+          ? project
+            ? "Hide offboarding preview"
+            : "Hide organization preview"
           : pending
-            ? "Checking project…"
-            : "Preview project offboarding"}
+            ? "Checking scope…"
+            : project
+              ? "Preview project offboarding"
+              : "Preview organization offboarding"}
       </button>
       {message && <p role="alert">{message}</p>}
       {impact && counts && (
         <div className="impact">
           <div className="tools">
-            <h2>{project.name}</h2>
+            <h2>{project?.name ?? org.name}</h2>
             <span className="eyebrow">
-              Read only · v{impact.projectVersion}
+              Read only ·{" "}
+              {"projectVersion" in impact
+                ? `v${impact.projectVersion}`
+                : "Organization"}
             </span>
             <span className="spacer" />
             <button
@@ -75,12 +91,13 @@ export function Offboarding({
               disabled={pending}
               onClick={() => void preview()}
             >
-              Refresh preview
+              {project ? "Refresh preview" : "Refresh organization preview"}
             </button>
           </div>
           <p role="status">
-            This snapshot covers one project. No work will be cancelled or
-            deleted.
+            This snapshot covers{" "}
+            {project ? "one project" : "all projects in this organization"}. No
+            work will be cancelled or deleted.
           </p>
           <dl>
             <div>
@@ -95,11 +112,37 @@ export function Offboarding({
               <dt>Reserved units</dt>
               <dd>{impact.reservedUnits}</dd>
             </div>
-            <div>
-              <dt>Policy versions</dt>
-              <dd>{impact.policyVersions}</dd>
-            </div>
+            {"policyVersions" in impact ? (
+              <div>
+                <dt>Policy versions</dt>
+                <dd>{impact.policyVersions}</dd>
+              </div>
+            ) : (
+              <div>
+                <dt>Projects</dt>
+                <dd>{impact.projects}</dd>
+              </div>
+            )}
           </dl>
+          {"members" in impact && (
+            <>
+              <h3>Team access</h3>
+              <dl>
+                <div>
+                  <dt>Members</dt>
+                  <dd>{impact.members}</dd>
+                </div>
+                <div>
+                  <dt>Owners</dt>
+                  <dd>{impact.owners}</dd>
+                </div>
+                <div>
+                  <dt>Open invitations</dt>
+                  <dd>{impact.invitations}</dd>
+                </div>
+              </dl>
+            </>
+          )}
           <h3>Report files</h3>
           <dl>
             <div>
@@ -135,8 +178,8 @@ export function Offboarding({
             </p>
           )}
           <p>
-            Backups, downloaded copies and files without a report record are
-            excluded.
+            Provider bindings, backups, downloaded copies and files without a
+            report record are excluded.
           </p>
         </div>
       )}

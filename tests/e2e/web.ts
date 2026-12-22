@@ -154,6 +154,12 @@ try {
         await page.getByRole("region", { name: "Project offboarding" }).count(),
         0,
       );
+      assert.equal(
+        await page
+          .getByRole("region", { name: "Organization offboarding" })
+          .count(),
+        0,
+      );
       assert.equal(await page.getByText("Edit project").count(), 0);
       assert.equal(await page.getByText("Team access").count(), 0);
       assert.equal(
@@ -670,6 +676,36 @@ try {
         assert.equal((await refreshed).status(), 200);
         await click("Hide offboarding preview");
         assert.equal(await impact.locator("dl").count(), 0);
+        const inventory = page.getByRole("region", {
+          name: "Organization offboarding",
+        });
+        await click("Preview organization offboarding");
+        await inventory.getByText("Open invitations").waitFor();
+        assert.equal(await inventory.locator("h2").innerText(), "Atlas");
+        assert.deepEqual(
+          await inventory.locator("dl").nth(1).locator("dd").allInnerTexts(),
+          ["5", "1", "0"],
+        );
+        for (const width of [360, 1280]) {
+          await page.setViewportSize({ width, height: 900 });
+          await inventory.screenshot({
+            path: `.branchmind/screens/organization-${width}.png`,
+          });
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          );
+          const audit = await new AxeBuilder({ page })
+            .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+            .analyze();
+          assert.deepEqual(
+            audit.violations.map((v) => v.id),
+            [],
+          );
+        }
+        await click("Refresh organization preview");
+        await click("Hide organization preview");
         await selectEnvironment();
         await click("Start comparison");
         await click("Cancel run");

@@ -47,3 +47,5 @@ From the dashboard select the project, then choose **Preview project offboarding
 A recently authenticated owner can request `GET /v1/organizations/{id}/offboarding-preview` with a matching organization header. The five-minute sign-in window and count-only restrictions also apply here. This scope has its own ten-read allowance per account per minute. Projects, members, owners, invitations, jobs, reservations and reports share a single PostgreSQL statement snapshot. Owners are a subset of members. Invitations exclude expired, revoked and accepted records. Grouped access counts are independent of job counts.
 
 Provider bindings, backups, orphan files, prior exports and legal hold decisions are outside both previews. Neither route can authorize or start offboarding. The worker's existing report expiry mechanism is independent.
+
+Select **Preview organization offboarding** below the retention controls. The organization panel includes every project, even when the project picker is empty. Its counts can differ from a separately loaded project snapshot. See the [narrow](../verification/organization-360.png) and [wide](../verification/organization-1280.png) layouts.

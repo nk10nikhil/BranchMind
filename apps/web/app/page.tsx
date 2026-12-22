@@ -949,10 +949,11 @@ function Dashboard({
       {org.role === "owner" && project && (
         <Offboarding
           key={`${org.id}:${project.id}:${project.version}`}
-          org={org.id}
+          org={org}
           project={project}
         />
       )}
+      {org.role === "owner" && <Offboarding key={org.id} org={org} />}
       <dialog
         ref={box}
         aria-labelledby="dialog-title"
