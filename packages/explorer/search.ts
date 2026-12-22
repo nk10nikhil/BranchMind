@@ -19,7 +19,7 @@ export async function search(run: Execute, c: Config, options: Options = {}) {
     ? AbortSignal.any([timeout, options.signal])
     : timeout;
   const frontier: Edge[] = [{ steps: [], rank: 0, tie: "", from: -1 }];
-  const seen = new Map<string, Set<string>>();
+  const seen = new Map<string, Map<string, number>>();
   const graph: {
     from: number;
     action: Action | null;
@@ -55,7 +55,12 @@ export async function search(run: Execute, c: Config, options: Options = {}) {
     if (performance.now() - started >= budget.wallSeconds * 800)
       return result("deadline");
     if (graph.length >= budget.states) return result("states");
-    frontier.sort((a, b) => b.rank - a.rank || a.tie.localeCompare(b.tie));
+    frontier.sort(
+      (a, b) =>
+        b.rank - a.rank ||
+        a.steps.length - b.steps.length ||
+        a.tie.localeCompare(b.tie),
+    );
     const next = frontier[0];
     if (!next) break;
     const { steps, from } = next;
@@ -92,13 +97,18 @@ export async function search(run: Execute, c: Config, options: Options = {}) {
       steps.findLast((x) => x.kind === "fill" || x.kind === "clear"),
     ]);
     const key = digest(canonical);
-    const bucket = seen.get(key) ?? new Set<string>();
-    if (options.prune !== false && bucket.has(canonical)) {
-      pruned++;
-      continue;
+    if (options.prune !== false) {
+      // Priority order may first reach a state via a long detour. A shorter
+      // prefix can still explore new descendants within the depth limit.
+      const bucket = seen.get(key) ?? new Map<string, number>();
+      const shortest = bucket.get(canonical);
+      if (shortest !== undefined && shortest <= steps.length) {
+        pruned++;
+        continue;
+      }
+      bucket.set(canonical, steps.length);
+      seen.set(key, bucket);
     }
-    bucket.add(canonical);
-    seen.set(key, bucket);
     bytes += Buffer.byteLength(canonical);
     if (bytes > budget.evidenceMiB * 524288) return result("evidence");
     const parent =

@@ -137,3 +137,46 @@ test("terminal leaf cannot conceal cancellation or deadline", async () => {
   );
   assert.equal(r.reason, "deadline");
 });
+test("priority search reopens a converged path with more depth remaining", async () => {
+  // Both paths end with Details → Review. Priority reaches Review through
+  // the detour first. At depth five only the shortcut leaves room to submit.
+  const links: Record<string, string[]> = {
+    "/": ["Detour", "Checkout"],
+    Detour: ["Checkout"],
+    Checkout: ["Details"],
+    Details: ["Review"],
+    Review: ["Confirm"],
+    Confirm: ["Submit"],
+  };
+  const choices = (s: State): Choice[] =>
+    (links[s.route] ?? []).map((name) => ({
+      action: { kind: "click", role: "button", name },
+      weight: s.route === "/" && name === "Checkout" ? 1 : 10,
+    }));
+  const run = async (steps: Action[]) => {
+    const trace = (id: string) =>
+      [null, ...steps].map((action) => {
+        const route = action?.kind === "click" ? action.name : "/";
+        const selection =
+          route === "Submit" ? { id, label: id, status: 200 } : null;
+        return { action, state: { ...state, route, selection }, events: [] };
+      });
+    return { base: trace("a"), candidate: trace("b") };
+  };
+  for (const depth of [5, 6]) {
+    const config = { ...defaults, budgets: { ...defaults.budgets, depth } };
+    const reference = await search(run, config, {
+      grammar: choices,
+      breadthFirst: true,
+      prune: false,
+    });
+    assert.equal(reference.reason, "difference");
+    const result = await search(run, config, { grammar: choices });
+    assert.equal(result.reason, "difference");
+    assert.ok(result.found && result.found.base.length <= depth + 1);
+    if (depth === 5) {
+      assert.equal(result.depthStops, 1);
+      assert.deepEqual(result.found, reference.found);
+    }
+  }
+});
