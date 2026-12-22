@@ -11,4 +11,6 @@ Local execution baseline and release gates.
 - Added a 16-path address benchmark, atomic fixture admission, a real browser comparison behind a mock GitHub Check and cancellation of superseded revisions.
 - Added bounded worker graph snapshots, live state search, a corrected fixture comparison, local throttling, and a single-use mutual TLS broker for synthetic tests.
 - Added disposable overload and fairness checks, a scripted replay soak and a restricted-role progress query profile.
+- Added isolated OIDC callback tests, session rotation and logout cancellation, an owner-only project preview and indexing for open work.
+- Added normalization v2, per-attempt offline replay and failed recheck inspection. Validated synthetic Check response identity and separated healthy polls from failed delivery attempts.
 - Hosted execution and deployment remain disabled. No external release has been published.
