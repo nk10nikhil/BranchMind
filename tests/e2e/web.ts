@@ -160,6 +160,10 @@ try {
           .count(),
         0,
       );
+      assert.equal(
+        await page.getByRole("region", { name: "Report hold" }).count(),
+        0,
+      );
       assert.equal(await page.getByText("Edit project").count(), 0);
       assert.equal(await page.getByText("Team access").count(), 0);
       assert.equal(
@@ -615,7 +619,51 @@ try {
         await page.keyboard.press("Control+k");
         await page.getByRole("dialog").waitFor();
         await page.keyboard.press("Escape");
+        const hold = page.getByRole("region", { name: "Report hold" });
+        await click("Check report hold");
+        await click("Place hold");
+        await click("Keep current policy");
+        await click("Place hold");
+        await click("Confirm hold");
+        await hold.getByText("Report on hold", { exact: true }).waitFor();
+        await click("Hide report hold");
+        for (const [show, hide] of [
+          ["Report retention", "Hide retention"],
+          ["Preview project offboarding", "Hide offboarding preview"],
+          ["Preview organization offboarding", "Hide organization preview"],
+        ] as const) {
+          await click(show);
+          await page.getByText(/On hold 1 · Included in active/).waitFor();
+          await click(hide);
+        }
+        await click("Check report hold");
+        await click("Refresh hold");
+        await click("Release hold");
+        await hold.getByText(/remove an expired file immediately/).waitFor();
+        for (const width of [360, 1280]) {
+          await page.setViewportSize({ width, height: 900 });
+          await hold.screenshot({
+            path: `.branchmind/screens/hold-${width}.png`,
+          });
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          );
+          const audit = await new AxeBuilder({ page })
+            .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+            .analyze();
+          assert.deepEqual(
+            audit.violations.map((v) => v.id),
+            [],
+          );
+        }
+        await click("Confirm release");
+        await hold.getByText("Standard report retention").waitFor();
+        await click("Hide report hold");
         await click("View audit log");
+        for (const action of ["report.held", "report.released"])
+          await page.getByText(action, { exact: true }).waitFor();
         await page
           .getByText("finding.accepted", { exact: true })
           .first()

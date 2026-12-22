@@ -567,3 +567,6 @@ dialog h2 {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.impact p + .tools {
+  margin-top: 14px;
+}

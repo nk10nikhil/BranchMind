@@ -17,6 +17,7 @@ import { PolicyFields, usePolicy } from "./policy";
 import { Execution } from "./progress";
 import { ProjectEditor } from "./project-editor";
 import { Retention } from "./retention";
+import { ReportHold } from "./report-hold";
 import { Offboarding } from "./offboarding";
 import { Review } from "./review";
 import { verifiedDownload } from "./report";
@@ -890,6 +891,13 @@ function Dashboard({
             </p>
           )}
           <RunReceipt key={`receipt:${current.id}`} run={current} />
+          {org.role === "owner" && current.status === "completed" && (
+            <ReportHold
+              key={`hold:${org.id}:${current.id}`}
+              org={org.id}
+              id={current.id}
+            />
+          )}
           <Timeline
             key={`${current.id}:${current.status}`}
             id={current.id}

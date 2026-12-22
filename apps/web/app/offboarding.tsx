@@ -166,6 +166,12 @@ export function Offboarding({
               <dd>{counts.unmanaged}</dd>
             </div>
           </dl>
+          {counts.held && (
+            <p role="status">
+              On hold {counts.held} · Included in active and expired totals.
+              Cleanup skips these files until an owner releases them.
+            </p>
+          )}
           {impact.unfinishedJobs > 0 && (
             <p>
               Jobs are still open. Refresh after they finish to check the final

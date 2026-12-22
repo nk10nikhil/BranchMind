@@ -51,6 +51,12 @@ export function Retention({ id }: { id: string }) {
             Removed {counts.deleted} · Quarantined {counts.quarantined} ·
             Unmanaged {counts.unmanaged}
           </p>
+          {counts.held && (
+            <p role="status">
+              On hold {counts.held} · Included in active and expired totals.
+              Cleanup skips these files until an owner releases them.
+            </p>
+          )}
           {counts.quarantined > 0 && (
             <p role="alert">
               Some files require manual integrity review. Check the coordinator
