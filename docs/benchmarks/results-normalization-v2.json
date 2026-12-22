@@ -1,0 +1,2227 @@
+{
+  "version": 3,
+  "dataset": "address-v1",
+  "seed": 42,
+  "results": [
+    {
+      "variant": "base",
+      "expected": false,
+      "verdict": "passed",
+      "ms": 5439,
+      "transitions": 168,
+      "states": 43,
+      "bytes": 178778,
+      "browser": "161.0.8219.4",
+      "reason": "exhausted"
+    },
+    {
+      "variant": "broken",
+      "expected": true,
+      "verdict": "confirmed",
+      "ms": 2265,
+      "transitions": 75,
+      "states": 8,
+      "bytes": 79659,
+      "browser": "161.0.8219.4",
+      "reason": "difference"
+    },
+    {
+      "variant": "fixed",
+      "expected": false,
+      "verdict": "passed",
+      "ms": 6115,
+      "transitions": 168,
+      "states": 43,
+      "bytes": 178778,
+      "browser": "161.0.8219.4",
+      "reason": "exhausted"
+    },
+    {
+      "variant": "benign",
+      "expected": false,
+      "verdict": "passed",
+      "ms": 5932,
+      "transitions": 168,
+      "states": 43,
+      "bytes": 178778,
+      "browser": "161.0.8219.4",
+      "reason": "exhausted"
+    }
+  ],
+  "address": {
+    "version": 1,
+    "dataset": "address-selection-v1",
+    "seed": 42,
+    "budgets": {
+      "depth": 8,
+      "states": 64,
+      "transitions": 384,
+      "schedulesPerPrefix": 4,
+      "wallSeconds": 60,
+      "evidenceMiB": 2
+    },
+    "environment": {
+      "platform": "linux",
+      "arch": "x64",
+      "node": "v26.15.1",
+      "chromium": "161.0.8219.4"
+    },
+    "coldLaunchMs": 58,
+    "browserWallMs": 41409,
+    "nodePeakKiB": 257400,
+    "summary": {
+      "priority": {
+        "n": 4,
+        "positives": 1,
+        "truePositives": 1,
+        "misses": 0,
+        "wrongSignatures": 0,
+        "controls": 3,
+        "clean": 3,
+        "falsePositives": 0,
+        "benign": 1,
+        "benignFalsePositives": 0,
+        "inconclusive": 0,
+        "errors": 0,
+        "replays": 3,
+        "stableReplays": 3,
+        "transitions": 579,
+        "traceBytes": 615993,
+        "durationsMs": {
+          "p50": 5439,
+          "p95": 6115,
+          "p99": 6115
+        }
+      },
+      "random": {
+        "n": 4,
+        "positives": 1,
+        "truePositives": 1,
+        "misses": 0,
+        "wrongSignatures": 0,
+        "controls": 3,
+        "clean": 3,
+        "falsePositives": 0,
+        "benign": 1,
+        "benignFalsePositives": 0,
+        "inconclusive": 0,
+        "errors": 0,
+        "replays": 3,
+        "stableReplays": 3,
+        "transitions": 631,
+        "traceBytes": 671973,
+        "durationsMs": {
+          "p50": 5184,
+          "p95": 5386,
+          "p99": 5386
+        }
+      },
+      "script": {
+        "n": 4,
+        "positives": 1,
+        "truePositives": 1,
+        "misses": 0,
+        "wrongSignatures": 0,
+        "controls": 3,
+        "clean": 3,
+        "falsePositives": 0,
+        "benign": 1,
+        "benignFalsePositives": 0,
+        "inconclusive": 0,
+        "errors": 0,
+        "replays": 3,
+        "stableReplays": 3,
+        "transitions": 77,
+        "traceBytes": 80179,
+        "durationsMs": {
+          "p50": 133,
+          "p95": 1486,
+          "p99": 1486
+        }
+      }
+    },
+    "rows": [
+      {
+        "family": "address",
+        "variant": "base",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 5439,
+        "states": 43,
+        "transitions": 168,
+        "traceBytes": 178778,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        },
+        "missingTerminals": 0
+      },
+      {
+        "family": "address",
+        "variant": "broken",
+        "strategy": "priority",
+        "verdict": "confirmed",
+        "reason": "difference",
+        "ms": 2265,
+        "states": 8,
+        "transitions": 75,
+        "traceBytes": 79659,
+        "firstMismatchMs": 848,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "fill",
+            "role": "combobox",
+            "name": "City",
+            "value": "de"
+          },
+          {
+            "kind": "fill",
+            "role": "combobox",
+            "name": "City",
+            "value": "del"
+          },
+          {
+            "kind": "release",
+            "id": "del#1"
+          },
+          {
+            "kind": "release",
+            "id": "de#1"
+          },
+          {
+            "kind": "key",
+            "key": "ArrowDown"
+          },
+          {
+            "kind": "key",
+            "key": "Enter"
+          }
+        ],
+        "expected": "city-202",
+        "actual": "city-101",
+        "frontier": {
+          "remaining": 4,
+          "untested": 3,
+          "depthStops": 0
+        },
+        "missingTerminals": 15
+      },
+      {
+        "family": "address",
+        "variant": "fixed",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 6115,
+        "states": 43,
+        "transitions": 168,
+        "traceBytes": 178778,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        },
+        "missingTerminals": 0
+      },
+      {
+        "family": "address",
+        "variant": "benign",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 5932,
+        "states": 43,
+        "transitions": 168,
+        "traceBytes": 178778,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        },
+        "missingTerminals": 0
+      },
+      {
+        "family": "address",
+        "variant": "base",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 5386,
+        "states": 43,
+        "transitions": 168,
+        "traceBytes": 178778,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        },
+        "missingTerminals": 0
+      },
+      {
+        "family": "address",
+        "variant": "broken",
+        "strategy": "random",
+        "verdict": "confirmed",
+        "reason": "difference",
+        "ms": 3929,
+        "states": 22,
+        "transitions": 127,
+        "traceBytes": 135639,
+        "firstMismatchMs": 2583,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "fill",
+            "role": "combobox",
+            "name": "City",
+            "value": "de"
+          },
+          {
+            "kind": "fill",
+            "role": "combobox",
+            "name": "City",
+            "value": "del"
+          },
+          {
+            "kind": "release",
+            "id": "del#1"
+          },
+          {
+            "kind": "release",
+            "id": "de#1"
+          },
+          {
+            "kind": "key",
+            "key": "ArrowDown"
+          },
+          {
+            "kind": "key",
+            "key": "Enter"
+          }
+        ],
+        "expected": "city-202",
+        "actual": "city-101",
+        "frontier": {
+          "remaining": 4,
+          "untested": 3,
+          "depthStops": 0
+        },
+        "missingTerminals": 11
+      },
+      {
+        "family": "address",
+        "variant": "fixed",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 5184,
+        "states": 43,
+        "transitions": 168,
+        "traceBytes": 178778,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        },
+        "missingTerminals": 0
+      },
+      {
+        "family": "address",
+        "variant": "benign",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 5184,
+        "states": 43,
+        "transitions": 168,
+        "traceBytes": 178778,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        },
+        "missingTerminals": 0
+      },
+      {
+        "family": "address",
+        "variant": "base",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 147,
+        "states": 7,
+        "transitions": 6,
+        "traceBytes": 6340,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "address",
+        "variant": "broken",
+        "strategy": "script",
+        "verdict": "confirmed",
+        "reason": "reference",
+        "ms": 1486,
+        "states": 7,
+        "transitions": 59,
+        "traceBytes": 61159,
+        "firstMismatchMs": 136,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "fill",
+            "value": "de",
+            "role": "combobox",
+            "name": "City"
+          },
+          {
+            "kind": "fill",
+            "value": "del",
+            "role": "combobox",
+            "name": "City"
+          },
+          {
+            "kind": "release",
+            "id": "del#1"
+          },
+          {
+            "kind": "release",
+            "id": "de#1"
+          },
+          {
+            "kind": "key",
+            "key": "ArrowDown"
+          },
+          {
+            "kind": "key",
+            "key": "Enter"
+          }
+        ],
+        "expected": "city-202",
+        "actual": "city-101"
+      },
+      {
+        "family": "address",
+        "variant": "fixed",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 130,
+        "states": 7,
+        "transitions": 6,
+        "traceBytes": 6340,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "address",
+        "variant": "benign",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 133,
+        "states": 7,
+        "transitions": 6,
+        "traceBytes": 6340,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      }
+    ]
+  },
+  "arena": {
+    "version": 1,
+    "dataset": "arena-synthetic-v1",
+    "seed": 42,
+    "budgets": {
+      "depth": 4,
+      "states": 10,
+      "transitions": 64,
+      "schedulesPerPrefix": 4,
+      "wallSeconds": 20,
+      "evidenceMiB": 2
+    },
+    "environment": {
+      "platform": "linux",
+      "arch": "x64",
+      "node": "v26.15.1",
+      "chromium": "161.0.8219.4"
+    },
+    "coldLaunchMs": 43,
+    "browserWallMs": 49131,
+    "nodePeakKiB": 270948,
+    "summary": {
+      "priority": {
+        "n": 24,
+        "positives": 6,
+        "truePositives": 6,
+        "misses": 0,
+        "wrongSignatures": 0,
+        "controls": 18,
+        "clean": 18,
+        "falsePositives": 0,
+        "benign": 6,
+        "benignFalsePositives": 0,
+        "inconclusive": 0,
+        "errors": 0,
+        "replays": 18,
+        "stableReplays": 18,
+        "transitions": 142,
+        "traceBytes": 226213,
+        "durationsMs": {
+          "p50": 653,
+          "p95": 1816,
+          "p99": 2309
+        }
+      },
+      "random": {
+        "n": 24,
+        "positives": 6,
+        "truePositives": 6,
+        "misses": 0,
+        "wrongSignatures": 0,
+        "controls": 18,
+        "clean": 18,
+        "falsePositives": 0,
+        "benign": 6,
+        "benignFalsePositives": 0,
+        "inconclusive": 0,
+        "errors": 0,
+        "replays": 18,
+        "stableReplays": 18,
+        "transitions": 141,
+        "traceBytes": 223197,
+        "durationsMs": {
+          "p50": 684,
+          "p95": 1685,
+          "p99": 1885
+        }
+      },
+      "script": {
+        "n": 24,
+        "positives": 6,
+        "truePositives": 6,
+        "misses": 0,
+        "wrongSignatures": 0,
+        "controls": 18,
+        "clean": 18,
+        "falsePositives": 0,
+        "benign": 6,
+        "benignFalsePositives": 0,
+        "inconclusive": 0,
+        "errors": 0,
+        "replays": 18,
+        "stableReplays": 18,
+        "transitions": 98,
+        "traceBytes": 138091,
+        "durationsMs": {
+          "p50": 201,
+          "p95": 1284,
+          "p99": 1300
+        }
+      }
+    },
+    "rows": [
+      {
+        "family": "dropdown",
+        "variant": "base",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 680,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 9622,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dropdown",
+        "variant": "broken",
+        "strategy": "priority",
+        "verdict": "confirmed",
+        "reason": "difference",
+        "ms": 1548,
+        "states": 3,
+        "transitions": 13,
+        "traceBytes": 22760,
+        "firstMismatchMs": 418,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Route"
+          },
+          {
+            "kind": "click",
+            "role": "option",
+            "name": "East"
+          }
+        ],
+        "expected": "east",
+        "actual": "west",
+        "frontier": {
+          "remaining": 1,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dropdown",
+        "variant": "fixed",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 653,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 9622,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dropdown",
+        "variant": "benign",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 649,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 9622,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dialog",
+        "variant": "base",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 416,
+        "states": 3,
+        "transitions": 3,
+        "traceBytes": 5012,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dialog",
+        "variant": "broken",
+        "strategy": "priority",
+        "verdict": "confirmed",
+        "reason": "difference",
+        "ms": 1350,
+        "states": 3,
+        "transitions": 13,
+        "traceBytes": 17876,
+        "firstMismatchMs": 382,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Edit details"
+          },
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Dismiss"
+          }
+        ],
+        "expected": "opener",
+        "actual": "lost-focus",
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dialog",
+        "variant": "fixed",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 468,
+        "states": 3,
+        "transitions": 3,
+        "traceBytes": 5012,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dialog",
+        "variant": "benign",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 465,
+        "states": 3,
+        "transitions": 3,
+        "traceBytes": 5012,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "datepicker",
+        "variant": "base",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 808,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 8802,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "datepicker",
+        "variant": "broken",
+        "strategy": "priority",
+        "verdict": "confirmed",
+        "reason": "difference",
+        "ms": 2309,
+        "states": 4,
+        "transitions": 15,
+        "traceBytes": 23980,
+        "firstMismatchMs": 875,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Choose date"
+          },
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "29 February"
+          }
+        ],
+        "expected": "2028-02-29",
+        "actual": "2028-02-28",
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "datepicker",
+        "variant": "fixed",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 836,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 8802,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "datepicker",
+        "variant": "benign",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 731,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 8802,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "wizard",
+        "variant": "base",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 633,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 6262,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "wizard",
+        "variant": "broken",
+        "strategy": "priority",
+        "verdict": "confirmed",
+        "reason": "difference",
+        "ms": 1467,
+        "states": 3,
+        "transitions": 13,
+        "traceBytes": 14613,
+        "firstMismatchMs": 416,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Continue"
+          },
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Save changes"
+          }
+        ],
+        "expected": "Confirm",
+        "actual": "Complete",
+        "frontier": {
+          "remaining": 1,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "wizard",
+        "variant": "fixed",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 699,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 6262,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "wizard",
+        "variant": "benign",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 683,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 6262,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "cart",
+        "variant": "base",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 634,
+        "states": 4,
+        "transitions": 4,
+        "traceBytes": 7314,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "cart",
+        "variant": "broken",
+        "strategy": "priority",
+        "verdict": "confirmed",
+        "reason": "difference",
+        "ms": 1816,
+        "states": 4,
+        "transitions": 14,
+        "traceBytes": 22212,
+        "firstMismatchMs": 633,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Add one"
+          },
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Review cart"
+          }
+        ],
+        "expected": "2500",
+        "actual": "1250",
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "cart",
+        "variant": "fixed",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 618,
+        "states": 4,
+        "transitions": 4,
+        "traceBytes": 7314,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "cart",
+        "variant": "benign",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 614,
+        "states": 4,
+        "transitions": 4,
+        "traceBytes": 7314,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "offline",
+        "variant": "base",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 232,
+        "states": 2,
+        "transitions": 1,
+        "traceBytes": 2026,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "offline",
+        "variant": "broken",
+        "strategy": "priority",
+        "verdict": "confirmed",
+        "reason": "difference",
+        "ms": 886,
+        "states": 2,
+        "transitions": 5,
+        "traceBytes": 7658,
+        "firstMismatchMs": 255,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Queue draft"
+          }
+        ],
+        "expected": "1",
+        "actual": "2",
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "offline",
+        "variant": "fixed",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 249,
+        "states": 2,
+        "transitions": 1,
+        "traceBytes": 2026,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "offline",
+        "variant": "benign",
+        "strategy": "priority",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 249,
+        "states": 2,
+        "transitions": 1,
+        "traceBytes": 2026,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dropdown",
+        "variant": "base",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 735,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 9622,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dropdown",
+        "variant": "broken",
+        "strategy": "random",
+        "verdict": "confirmed",
+        "reason": "difference",
+        "ms": 1669,
+        "states": 3,
+        "transitions": 13,
+        "traceBytes": 22760,
+        "firstMismatchMs": 501,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Route"
+          },
+          {
+            "kind": "click",
+            "role": "option",
+            "name": "West"
+          }
+        ],
+        "expected": "west",
+        "actual": "east",
+        "frontier": {
+          "remaining": 1,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dropdown",
+        "variant": "fixed",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 801,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 9622,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dropdown",
+        "variant": "benign",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 716,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 9622,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dialog",
+        "variant": "base",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 399,
+        "states": 3,
+        "transitions": 3,
+        "traceBytes": 5012,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dialog",
+        "variant": "broken",
+        "strategy": "random",
+        "verdict": "confirmed",
+        "reason": "difference",
+        "ms": 1399,
+        "states": 3,
+        "transitions": 13,
+        "traceBytes": 17876,
+        "firstMismatchMs": 449,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Edit details"
+          },
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Dismiss"
+          }
+        ],
+        "expected": "opener",
+        "actual": "lost-focus",
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dialog",
+        "variant": "fixed",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 400,
+        "states": 3,
+        "transitions": 3,
+        "traceBytes": 5012,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dialog",
+        "variant": "benign",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 398,
+        "states": 3,
+        "transitions": 3,
+        "traceBytes": 5012,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "datepicker",
+        "variant": "base",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 684,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 8802,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "datepicker",
+        "variant": "broken",
+        "strategy": "random",
+        "verdict": "confirmed",
+        "reason": "difference",
+        "ms": 1685,
+        "states": 3,
+        "transitions": 13,
+        "traceBytes": 20792,
+        "firstMismatchMs": 484,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Choose date"
+          },
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "29 February"
+          }
+        ],
+        "expected": "2028-02-29",
+        "actual": "2028-02-28",
+        "frontier": {
+          "remaining": 1,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "datepicker",
+        "variant": "fixed",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 698,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 8802,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "datepicker",
+        "variant": "benign",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 684,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 8802,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "wizard",
+        "variant": "base",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 649,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 6262,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "wizard",
+        "variant": "broken",
+        "strategy": "random",
+        "verdict": "confirmed",
+        "reason": "difference",
+        "ms": 1885,
+        "states": 4,
+        "transitions": 15,
+        "traceBytes": 16687,
+        "firstMismatchMs": 702,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Continue"
+          },
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Save changes"
+          }
+        ],
+        "expected": "Confirm",
+        "actual": "Complete",
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "wizard",
+        "variant": "fixed",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 717,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 6262,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "wizard",
+        "variant": "benign",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 750,
+        "states": 4,
+        "transitions": 5,
+        "traceBytes": 6262,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "cart",
+        "variant": "base",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 682,
+        "states": 4,
+        "transitions": 4,
+        "traceBytes": 7314,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "cart",
+        "variant": "broken",
+        "strategy": "random",
+        "verdict": "confirmed",
+        "reason": "difference",
+        "ms": 1484,
+        "states": 3,
+        "transitions": 13,
+        "traceBytes": 20310,
+        "firstMismatchMs": 416,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Add one"
+          },
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Review cart"
+          }
+        ],
+        "expected": "2500",
+        "actual": "1250",
+        "frontier": {
+          "remaining": 1,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "cart",
+        "variant": "fixed",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 566,
+        "states": 4,
+        "transitions": 4,
+        "traceBytes": 7314,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "cart",
+        "variant": "benign",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 551,
+        "states": 4,
+        "transitions": 4,
+        "traceBytes": 7314,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "offline",
+        "variant": "base",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 228,
+        "states": 2,
+        "transitions": 1,
+        "traceBytes": 2026,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "offline",
+        "variant": "broken",
+        "strategy": "random",
+        "verdict": "confirmed",
+        "reason": "difference",
+        "ms": 866,
+        "states": 2,
+        "transitions": 5,
+        "traceBytes": 7658,
+        "firstMismatchMs": 233,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Queue draft"
+          }
+        ],
+        "expected": "1",
+        "actual": "2",
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "offline",
+        "variant": "fixed",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 237,
+        "states": 2,
+        "transitions": 1,
+        "traceBytes": 2026,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "offline",
+        "variant": "benign",
+        "strategy": "random",
+        "verdict": "passed",
+        "reason": "exhausted",
+        "ms": 232,
+        "states": 2,
+        "transitions": 1,
+        "traceBytes": 2026,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null,
+        "frontier": {
+          "remaining": 0,
+          "untested": 0,
+          "depthStops": 0
+        }
+      },
+      {
+        "family": "dropdown",
+        "variant": "base",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 221,
+        "states": 3,
+        "transitions": 2,
+        "traceBytes": 3516,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "dropdown",
+        "variant": "broken",
+        "strategy": "script",
+        "verdict": "confirmed",
+        "reason": "reference",
+        "ms": 1300,
+        "states": 3,
+        "transitions": 12,
+        "traceBytes": 20170,
+        "firstMismatchMs": 199,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Route"
+          },
+          {
+            "kind": "click",
+            "role": "option",
+            "name": "East"
+          }
+        ],
+        "expected": "east",
+        "actual": "west"
+      },
+      {
+        "family": "dropdown",
+        "variant": "fixed",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 198,
+        "states": 3,
+        "transitions": 2,
+        "traceBytes": 3516,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "dropdown",
+        "variant": "benign",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 185,
+        "states": 3,
+        "transitions": 2,
+        "traceBytes": 3516,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "dialog",
+        "variant": "base",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 165,
+        "states": 3,
+        "transitions": 2,
+        "traceBytes": 2614,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "dialog",
+        "variant": "broken",
+        "strategy": "script",
+        "verdict": "confirmed",
+        "reason": "reference",
+        "ms": 1034,
+        "states": 3,
+        "transitions": 12,
+        "traceBytes": 15478,
+        "firstMismatchMs": 167,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Edit details"
+          },
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Dismiss"
+          }
+        ],
+        "expected": "opener",
+        "actual": "lost-focus"
+      },
+      {
+        "family": "dialog",
+        "variant": "fixed",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 166,
+        "states": 3,
+        "transitions": 2,
+        "traceBytes": 2614,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "dialog",
+        "variant": "benign",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 182,
+        "states": 3,
+        "transitions": 2,
+        "traceBytes": 2614,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "datepicker",
+        "variant": "base",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 218,
+        "states": 3,
+        "transitions": 2,
+        "traceBytes": 3188,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "datepicker",
+        "variant": "broken",
+        "strategy": "script",
+        "verdict": "confirmed",
+        "reason": "reference",
+        "ms": 1284,
+        "states": 3,
+        "transitions": 12,
+        "traceBytes": 18366,
+        "firstMismatchMs": 217,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Choose date"
+          },
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "29 February"
+          }
+        ],
+        "expected": "2028-02-29",
+        "actual": "2028-02-28"
+      },
+      {
+        "family": "datepicker",
+        "variant": "fixed",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 199,
+        "states": 3,
+        "transitions": 2,
+        "traceBytes": 3188,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "datepicker",
+        "variant": "benign",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 201,
+        "states": 3,
+        "transitions": 2,
+        "traceBytes": 3188,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "wizard",
+        "variant": "base",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 200,
+        "states": 3,
+        "transitions": 2,
+        "traceBytes": 2074,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "wizard",
+        "variant": "broken",
+        "strategy": "script",
+        "verdict": "confirmed",
+        "reason": "reference",
+        "ms": 1250,
+        "states": 3,
+        "transitions": 12,
+        "traceBytes": 12499,
+        "firstMismatchMs": 201,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Continue"
+          },
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Save changes"
+          }
+        ],
+        "expected": "Confirm",
+        "actual": "Complete"
+      },
+      {
+        "family": "wizard",
+        "variant": "fixed",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 215,
+        "states": 3,
+        "transitions": 2,
+        "traceBytes": 2074,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "wizard",
+        "variant": "benign",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 216,
+        "states": 3,
+        "transitions": 2,
+        "traceBytes": 2074,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "cart",
+        "variant": "base",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 203,
+        "states": 3,
+        "transitions": 2,
+        "traceBytes": 2810,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "cart",
+        "variant": "broken",
+        "strategy": "script",
+        "verdict": "confirmed",
+        "reason": "reference",
+        "ms": 1266,
+        "states": 3,
+        "transitions": 12,
+        "traceBytes": 17708,
+        "firstMismatchMs": 199,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Add one"
+          },
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Review cart"
+          }
+        ],
+        "expected": "2500",
+        "actual": "1250"
+      },
+      {
+        "family": "cart",
+        "variant": "fixed",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 215,
+        "states": 3,
+        "transitions": 2,
+        "traceBytes": 2810,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "cart",
+        "variant": "benign",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 201,
+        "states": 3,
+        "transitions": 2,
+        "traceBytes": 2810,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "offline",
+        "variant": "base",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 132,
+        "states": 2,
+        "transitions": 1,
+        "traceBytes": 1408,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "offline",
+        "variant": "broken",
+        "strategy": "script",
+        "verdict": "confirmed",
+        "reason": "reference",
+        "ms": 720,
+        "states": 2,
+        "transitions": 5,
+        "traceBytes": 7040,
+        "firstMismatchMs": 132,
+        "replays": 3,
+        "stableReplays": 3,
+        "steps": [
+          {
+            "kind": "click",
+            "role": "button",
+            "name": "Queue draft"
+          }
+        ],
+        "expected": "1",
+        "actual": "2"
+      },
+      {
+        "family": "offline",
+        "variant": "fixed",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 148,
+        "states": 2,
+        "transitions": 1,
+        "traceBytes": 1408,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      },
+      {
+        "family": "offline",
+        "variant": "benign",
+        "strategy": "script",
+        "verdict": "passed",
+        "reason": "reference",
+        "ms": 149,
+        "states": 2,
+        "transitions": 1,
+        "traceBytes": 1408,
+        "firstMismatchMs": null,
+        "replays": 0,
+        "stableReplays": 0,
+        "steps": [],
+        "expected": null,
+        "actual": null
+      }
+    ]
+  }
+}

@@ -48,3 +48,15 @@ JS
 ```
 
 The component matrix uses small graphs and a shared browser process. Repeated measurements of these same cases provide no estimate of historical recall or the benefit of prioritization in large applications. Historical cases, held-out examples and multiple browser engines remain unverified.
+
+## Normalization v2 regression run
+
+On 2026-12-22 at 636cf13, `./branchmind benchmark` produced [84 raw trials](results-normalization-v2.json) at seed 42 on Linux amd64, Node 26.15.1 and Chromium 161.0.8219.4. Three strategies each encountered the same seven deliberately broken variants. Each confirmed all seven and passed 21 controls. Across strategies 63 of 63 confirmation replays were stable. No wrong signatures, false alarms, misses, inconclusive results or execution errors were recorded. These seven examples cannot establish historical recall or reliability for customer applications.
+
+| Strategy | Address transitions | Six other families, transitions | Address first mismatch, ms | Other families p50 / p95 / p99, ms |
+|---|---:|---:|---:|---:|
+| Priority | 579 | 142 | 848 | 653 / 1816 / 2309 |
+| Random | 631 | 141 | 2583 | 684 / 1685 / 1885 |
+| Fixed reference | 77 | 98 | 136 | 201 / 1284 / 1300 |
+
+Each transition total includes all four variants. Address trials took 41,409 ms and component trials 49,131 ms. A clean release rehearsal shared the machine, so differences in latency from the earlier run cannot be attributed to the normalization change. The reference has the answer path supplied beforehand. Only the other two strategies discover paths.
