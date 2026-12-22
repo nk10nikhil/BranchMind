@@ -25,6 +25,18 @@ try {
     page.getByRole("button", { name, exact: true }).click();
   await mkdir(".branchmind/screens", { recursive: true });
   await page.goto("http://127.0.0.1:3000");
+  const environment = page.getByRole("radio", {
+    name: "Address search · base vs. broken",
+  });
+  async function selectEnvironment() {
+    await click("+ New comparison");
+    assert.ok(
+      await environment.evaluate((el) => el.matches(":required:invalid")),
+    );
+    await environment.focus();
+    await page.keyboard.press("Space");
+    assert.ok(await environment.isChecked());
+  }
   let selectedRun = "";
   let retriedRun = "";
   const events = page.locator(".details ol");
@@ -315,6 +327,24 @@ try {
         await click("Retry timeline");
         await completeTimeline();
         await review.getByText("ruth · unresolved").waitFor();
+        // Simulate a worker upgrade. An off-page receipt must keep the
+        // original candidate, with retry and replay gated on exact builds.
+        const replacement = "a".repeat(40);
+        assert.notEqual(pair.headSha, replacement);
+        await page.route(
+          "**/v1/revisions",
+          async (route) => {
+            await route.fulfill({ json: { ...pair, headSha: replacement } });
+          },
+          { times: 1 },
+        );
+        await page.reload();
+        await page.getByText(/The original builds are unavailable/).waitFor();
+        await review.getByText("ruth · unresolved").waitFor();
+        assert.equal(await page.getByText("Retry run").count(), 0);
+        assert.equal(await page.getByText("Replay finding").count(), 0);
+        await page.getByText("Builds and run receipt").click();
+        await page.getByText(pair.headSha, { exact: true }).waitFor();
       }
     } else {
       // Hold the final event batch after the summary becomes terminal.
@@ -403,8 +433,22 @@ try {
         );
         await click("Save limit");
         await page.getByText(/Project policy v3 · 120s per run/).waitFor();
+        await selectEnvironment();
+        const comparison = page.getByRole("dialog", { name: "New comparison" });
+        assert.ok(
+          await comparison.evaluate((el) => el.scrollWidth <= el.clientWidth),
+        );
+        await page.screenshot({
+          path: ".branchmind/screens/environment-360-light.png",
+        });
+        const mobile = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+          .analyze();
+        assert.deepEqual(
+          mobile.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+          [],
+        );
         await page.setViewportSize({ width: 1280, height: 900 });
-        await click("+ New comparison");
         const budget = page.getByLabel("Maximum seconds");
         assert.equal(await budget.getAttribute("max"), "120");
         await budget.fill("110");
@@ -415,7 +459,11 @@ try {
         assert.equal(await budget.inputValue(), "110");
         assert.ok(await budget.evaluate((e) => e.matches(":invalid")));
         await budget.fill("90");
-      } else await click("+ New comparison");
+      } else await selectEnvironment();
+      assert.ok(await environment.isChecked());
+      const [baseSha, headSha] = await page
+        .locator(".environment code")
+        .allTextContents();
       const [admission] = await Promise.all([
         page.waitForResponse(
           (r) => r.request().method() === "POST" && r.url().endsWith("/runs"),
@@ -424,10 +472,15 @@ try {
       ]);
       assert.equal(admission.status(), 202);
       const expectedVersion = a === "bob" ? 4 : 1;
-      assert.equal(
-        admission.request().postDataJSON().policyVersion,
-        expectedVersion,
-      );
+      assert.deepEqual(admission.request().postDataJSON(), {
+        baseSha,
+        headSha,
+        policyVersion: expectedVersion,
+        seed: 42,
+        budget: 90,
+      });
+      const receipt = await admission.json();
+      assert.match(receipt.configDigest, /^[0-9a-f]{64}$/);
       await page
         .getByText(`Run policy v${expectedVersion}`, { exact: true })
         .waitFor();
@@ -444,6 +497,13 @@ try {
       }
       await completeTimeline();
       await page.unroute(pattern);
+      await page.getByText("Builds and run receipt").click();
+      assert.deepEqual(await page.locator(".receipt code").allTextContents(), [
+        baseSha,
+        headSha,
+        receipt.configDigest,
+        receipt.id,
+      ]);
       if (a === "alice") {
         let downloads = 0;
         const seen = () => {
@@ -492,6 +552,7 @@ try {
       await click("Save decision");
       await review.getByText("Accepted", { exact: true }).waitFor();
       await review.getByText(`${a} · accepted`).waitFor();
+      assert.equal(await page.locator(".details .receipt").count(), 1);
       await page
         .getByText("completed · blocking · 90s limit", { exact: true })
         .waitFor();
@@ -540,7 +601,7 @@ try {
           .waitFor();
         await click("Refresh retention");
         await click("Hide retention");
-        await click("+ New comparison");
+        await selectEnvironment();
         await click("Start comparison");
         await click("Cancel run");
         await click("Confirm cancellation");
@@ -641,7 +702,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Two real synthetic organization runs and downloads, cancellation, linked retry, pinned replay, scoped review, delayed and truncated timelines, off-page links, competing project edits and policy revisions, project mismatch, reviewer, engineer and viewer permissions and eight dashboard layouts passed",
+    "Two real synthetic organization runs and downloads, explicit local builds, receipts after revision changes, cancellation, linked retry, pinned replay, scoped review, delayed and truncated timelines, off-page links, competing project edits and policy revisions, project mismatch, reviewer, engineer and viewer permissions and eight dashboard layouts passed",
   );
 } finally {
   await browser.close();

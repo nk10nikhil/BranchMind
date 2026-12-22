@@ -457,3 +457,57 @@ dialog h2 {
     flex-basis: 100%;
   }
 }
+.environment {
+  margin: 0 0 12px;
+  padding: 8px 14px 14px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.environment legend {
+  color: var(--muted);
+  font-size: 13px;
+}
+.environment label {
+  gap: 11px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  margin: 0 0 8px;
+}
+.environment input {
+  margin: 0;
+  accent-color: var(--purple);
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.receipt {
+  margin-top: 12px;
+}
+.receipt summary {
+  color: var(--purple);
+  font-weight: 600;
+  cursor: pointer;
+  width: fit-content;
+}
+.builds {
+  overflow-wrap: anywhere;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+.builds dt {
+  font-weight: 600;
+}
+.builds dt:first-child {
+  color: var(--blue);
+}
+.builds dt:nth-of-type(2) {
+  color: var(--purple);
+}
+.builds dd {
+  margin: 0;
+}
+.builds dd + dt {
+  margin-top: 6px;
+}

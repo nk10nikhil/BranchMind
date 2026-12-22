@@ -9,6 +9,7 @@ import {
   type Schema,
   type User,
 } from "./client";
+import { Environment, RunReceipt, selectedBuilds } from "./builds";
 import { HistorySearch, historyFilters } from "./history";
 import { Inbox } from "./invitations";
 import { Members } from "./members";
@@ -546,7 +547,7 @@ function Dashboard({
           path: { id: project.id },
         },
         body: {
-          ...revisions,
+          ...selectedBuilds(data, revisions),
           policyVersion: policy.value.version,
           seed: Number(data.get("seed")),
           budget: Number(data.get("budget")),
@@ -586,6 +587,11 @@ function Dashboard({
   }
   const retired =
     current && policy.value && current.policyVersion !== policy.value.version;
+  const unavailable =
+    current &&
+    (current.baseSha !== revisions.baseSha ||
+      current.headSha !== revisions.headSha);
+  const canRepeat = canRun && !retired && !unavailable;
   const controls = (
     <>
       {canRun && project && (
@@ -653,7 +659,7 @@ function Dashboard({
               <p role="status">Loading project policy…</p>
             ))}
         </div>
-        <div className="revs">
+        <div className="tools">
           {canManage && project && (
             <button
               type="button"
@@ -674,9 +680,11 @@ function Dashboard({
               Edit project
             </button>
           )}
-          <code>Base {revisions.baseSha.slice(0, 8)}</code>
-          <span>→</span>
-          <code>Candidate {revisions.headSha.slice(0, 8)}</code>
+          <div className="revs">
+            <code>Base {revisions.baseSha.slice(0, 8)}</code>
+            <span>→</span>
+            <code>Candidate {revisions.headSha.slice(0, 8)}</code>
+          </div>
         </div>
       </div>
       {error && !modal && (
@@ -827,8 +835,7 @@ function Dashboard({
               </p>
             </div>
             <div className="tools">
-              {canRun &&
-                !retired &&
+              {canRepeat &&
                 ["completed", "cancelled", "timed_out", "failed"].includes(
                   current.status,
                 ) && (
@@ -862,6 +869,13 @@ function Dashboard({
               </button>
             </div>
           </div>
+          {unavailable && (
+            <p>
+              The original builds are unavailable. Retry and replay require the
+              exact pair shown in the receipt.
+            </p>
+          )}
+          <RunReceipt key={`receipt:${current.id}`} run={current} />
           <Timeline
             key={`${current.id}:${current.status}`}
             id={current.id}
@@ -875,7 +889,7 @@ function Dashboard({
                 key={current.id}
                 org={org}
                 run={current}
-                onReplay={canRun && !retired && !posting ? linked : undefined}
+                onReplay={canRepeat && !posting ? linked : undefined}
               />
             )}
         </section>
@@ -980,11 +994,10 @@ function Dashboard({
             )}
             {modal === "run" && policy.value && (
               <>
+                <Environment pair={revisions} />
                 <p>
-                  Compare the bundled base and broken address fixtures on
-                  separate loopback ports. Only synthetic inputs are submitted.
-                  Screenshots and raw body capture are off. Policy v
-                  {policy.value.version} allows up to {policy.value.budgetCap}s.
+                  Policy v{policy.value.version} allows up to{" "}
+                  {policy.value.budgetCap}s.
                 </p>
                 <label>
                   Seed
@@ -1011,13 +1024,16 @@ function Dashboard({
               </>
             )}
             {(modal === "retry" || modal === "replay") && current && (
-              <p>
-                {modal === "retry"
-                  ? "Explore the same builds again with the original policy and seed."
-                  : "Run the saved steps in a fresh browser and recheck the original finding."}{" "}
-                This creates a new run with a {current.budget}s limit. The
-                source evidence and decisions stay unchanged.
-              </p>
+              <>
+                <RunReceipt run={current} />
+                <p>
+                  {modal === "retry"
+                    ? "Explore the same builds again with the original policy and seed."
+                    : "Run the saved steps in a fresh browser and recheck the original finding."}{" "}
+                  This creates a new run with a {current.budget}s limit. The
+                  source evidence and decisions stay unchanged.
+                </p>
+              </>
             )}
             {modal === "cancel" && (
               <p>
