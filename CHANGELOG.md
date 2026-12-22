@@ -3,6 +3,8 @@
 ## Unreleased
 Local execution baseline and release gates.
 
+- Added audited holds on individual worker reports and held counts across team inventories. Restored holds stay hidden from cleanup.
+
 - Added autonomous stale-response discovery, three confirmations, reduction, Playwright export and offline comparison replay.
 - Added disposable PostgreSQL services, tenant roles, fenced jobs, usage, decisions, linked retry and replay.
 - Added manifest verification before download, project-wide history filters, audited team access and opt-in worker report expiration.

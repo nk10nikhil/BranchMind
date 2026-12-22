@@ -20,6 +20,16 @@ Owners and admins can open Report retention or GET `/v1/organizations/{id}/reten
 
 The local database disappears when the dev process stops. Its cleanup schedule cannot survive that reset, and files can outlive their records. Physical deletion of orphan files, exported copies, findings, backups, legal holds, hosted storage and 30-day metadata retention need separate lifecycle controls. Logical report expiry remains independent of cleanup.
 
+## Pause cleanup for one managed report
+
+An owner can select a completed run and choose **Check report hold**. Confirm **Place hold** to preserve its managed JSON or **Release hold** to resume normal cleanup. Confirming release after expiry can allow immediate removal. Compare the [narrow](../verification/hold-360.png) and [wide](../verification/hold-1280.png) confirmation views. Neither operation extends the download window. Exported files and backups are independent.
+
+Use GET and POST at `/v1/runs/{id}/retention-hold` with the organization header. POST also requires the write header, owner sign-in within five minutes, the exact `confirmRunId`, the current integer `version` and an `action` of `hold` or `release`. A stale version, duplicate action or missed deadline yields a conflict. Recheck status before retrying. Writes have a ten-request limit per account per minute in each local API process. Each accepted change advances the version and records `report.held` or `report.released` in the transaction.
+
+Migration 025 hides held tasks from the scheduler database role, including older workers. Only pending tasks with no previous cleanup attempt can be held. A new hold must precede the cleanup deadline even if the worker is stopped, because a prior unlink could have survived a rollback. The trigger checks the clock after obtaining the row lock. Existing holds can still be released after expiry. Retention and both offboarding previews display held files as a subset of active and expired files. Refresh each snapshot after changes.
+
+A hold survives a database dump and restore that includes the hold. Keep cleanup stopped during recovery until the restored state is reconciled with any changes since the backup. A local cleanup pause cannot ensure regulatory preservation or recover missing evidence.
+
 ## Verify without real data
 
 From the repository root with the pinned Go toolchain on PATH and an unprivileged Linux account, run

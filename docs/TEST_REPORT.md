@@ -99,3 +99,10 @@ Local runs used Ubuntu 26.04 amd64, Go 1.27.5, PostgreSQL 18.7, Node 26.15.1 and
 | c47e59f and 8c2b90f | VERIFIED LOCALLY | Organization route initially missing. Full race-enabled control suite, owner counts, expired invitations, role, tenant, fresh authentication and independent rate limits passed. make profile verified the organization plan, make web-check web-build lint fmt-check and the fresh Atlas browser journey passed. Visually checked organization snapshots at 360 and 1280 px. |
 
 The actual VM boundary, live App, public identity, object store, live alert delivery and deployments remain BLOCKED. Manual screen reader and multi-browser validation are NOT RUN. No complete branch coverage measurement or long-term flake rate has been established.
+
+## 2026-12-22 • Managed retention
+
+- [9a2daf9](https://github.com/nk10nikhil/BranchMind/actions/runs/51013794587) passed four CI jobs and a clean local release rehearsal, including three dashboard journeys and worker recovery.
+- 6918d5e reproduced a late hold when a statement started before the deadline but reached the row afterwards. A trigger now checks wall time under lock. Three race-enabled repetitions of TestReportHold then passed, including two competing sessions, expired access, rollback, deadline, audit, second process, scheduler and real temporary file checks.
+- Full control race suite, vet, migration 005 through 025 and generated client checks passed. The restore drill compared 33 tables and two report checksums in 191 ms including restore. It verified the retained hold version and scheduler denial.
+- 96683ca passed web-check, production build, formatting, lint and a fresh browser journey. Confirmed placement, persisted state on reopen, all three held counts, release, audit history, role visibility, overflow and automated accessibility at 360 and 1280 pixels. Manual screen reader evaluation remains open.
