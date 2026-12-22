@@ -2,7 +2,7 @@
 
 Read AGENTS.md, BranchMind-Codex-Master-Prompt.md, BUILD_STATUS.md and TEST_REPORT.md. Inspect the working tree, redacted remotes, current issues and latest CI. The contract SHA-256 is 576c359cada1534415529a5af88bfe0db46489e9d30e076b58257a5349f33c1e.
 
-The authorized branch is [feat/branchmind-engine](https://github.com/nk10nikhil/BranchMind/tree/feat/branchmind-engine). The clean release rehearsal and [b9ffc1a CI](https://github.com/nk10nikhil/BranchMind/actions/runs/50948203248) passed all four jobs including ephemeral local image signing. This push also includes team access, organization switching and queue metrics. [8f29814 CI](https://github.com/nk10nikhil/BranchMind/actions/runs/50951210060) passed the durable broker. The latest pushed source 8a057f8 adds live graphs, retention and local API limits. No deployments, public URL or live provider tests.
+The authorized branch is [feat/branchmind-engine](https://github.com/nk10nikhil/BranchMind/tree/feat/branchmind-engine). The clean release rehearsal and [b9ffc1a CI](https://github.com/nk10nikhil/BranchMind/actions/runs/50948203248) passed all four jobs including ephemeral local image signing. This push also includes team access, organization switching and queue metrics. [8f29814 CI](https://github.com/nk10nikhil/BranchMind/actions/runs/50951210060) passed the durable broker. [8a057f8 CI](https://github.com/nk10nikhil/BranchMind/actions/runs/50952629156) passed live graphs, retention and local API limits. The clean local release rehearsal passed at 4a2c591. Latest pushed source [3affb02 CI](https://github.com/nk10nikhil/BranchMind/actions/runs/50953463390) passed all four jobs. Run `make capacity profile soak` to repeat the [measurements](PERFORMANCE.md). No deployments, public URL or live provider tests.
 
 ## Reproduce
 
@@ -14,6 +14,6 @@ The authorized branch is [feat/branchmind-engine](https://github.com/nk10nikhil/
 
 ## Next executable task
 
-Verify the capacity test and local soak results. Review current CI and run a combined clean rehearsal. See the [roadmap](ROADMAP.md) for other local work.
+Finish the synthetic identity callback and owner-only project offboarding preview, including authorization, OpenAPI and dashboard validation. See the [roadmap](ROADMAP.md) for other local work.
 
 Feature branch pushes to the existing origin are authorized. No live GitHub App installation, sandbox repository, AWS account, deployment role, budget, domain, registry publishing or rollout is approved. Keep the GitHub transport synthetic, Terraform backend disabled and hosted execution sealed. Do not open a live integration PR. No license decision has been made.
