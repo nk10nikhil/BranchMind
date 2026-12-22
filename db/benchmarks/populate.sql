@@ -83,3 +83,8 @@ INSERT INTO exploration_progress(org_id,run_id,attempt,snapshot)
      'difference',i=7) ORDER BY i) AS nodes FROM generate_series(0,7) AS i
  ) graph;
 VACUUM ANALYZE exploration_progress;
+
+-- Historical reservations stay present after settlement.
+INSERT INTO usage_reservations(org_id,run_id,units,settled_at)
+ SELECT org_id,id,budget,created_at+interval '5 seconds' FROM runs;
+VACUUM ANALYZE usage_reservations;

@@ -15,10 +15,10 @@ func TestProgressPlan(t *testing.T) {
 	}
 	ctx := t.Context()
 	admin := pool(t, "bm_migrate")
-	var org, actor, run string
-	if err := admin.QueryRow(ctx, `SELECT r.org_id,r.actor_id,r.id FROM runs r
+	var org, actor, run, project string
+	if err := admin.QueryRow(ctx, `SELECT r.org_id,r.actor_id,r.id,r.project_id FROM runs r
  JOIN organizations o ON r.org_id=o.id WHERE o.name='Atlas' AND r.seed=10000
- AND (SELECT count(*) FROM exploration_progress)=10000`).Scan(&org, &actor, &run); err != nil {
+ AND (SELECT count(*) FROM exploration_progress)=10000`).Scan(&org, &actor, &run, &project); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := pool(t, "bm_api").Begin(ctx)
@@ -53,4 +53,29 @@ func TestProgressPlan(t *testing.T) {
 	if err = tx.QueryRow(ctx, progressQuery, org, run).Scan(&result.Status, &result.Elapsed, &result.Remaining, &result.Workers, &result.Attempt, &result.Snapshot); err != nil || result.Snapshot == nil || len(result.Snapshot.Nodes) != 8 {
 		t.Fatal("missing progress", err)
 	}
+
+	t.Run("ProjectImpact", func(t *testing.T) {
+		rows, err := tx.Query(ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT TEXT) "+impactQuery, org, project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var plan string
+			if err := rows.Scan(&plan); err != nil {
+				t.Fatal(err)
+			}
+			t.Log(plan)
+			if (strings.Contains(plan, "on jobs j ") || strings.Contains(plan, "on usage_reservations u ")) && strings.Contains(plan, "loops=100000") {
+				t.Error("per-run work lookup on an entirely settled history")
+			}
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		impact, err := scanImpact(tx.QueryRow(ctx, impactQuery, org, project))
+		if err != nil || impact.ProjectID != project || impact.RunCount != 100000 || impact.UnfinishedJobs != 0 || impact.ReservedUnits != 0 || impact.Reports != (reportCounts{Unmanaged: 5000}) {
+			t.Fatal("unexpected cross-project counts", impact, err)
+		}
+	})
 }

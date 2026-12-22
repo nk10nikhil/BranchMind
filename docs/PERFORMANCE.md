@@ -51,3 +51,9 @@ On the same host, `make soak` started Chromium 161.0.8219.4 in 52 ms and ran two
 ## Live execution query
 
 On 2026-12-22, `make profile` loaded 10,000 eight-node progress snapshots alongside 200,000 runs. Under the restricted API role the exact progress query took 0.329 ms in a single EXPLAIN ANALYZE. PostgreSQL used indexes for the run, job, attempt, snapshot, expiry and event lookups. Only the small membership table had sequential scans. The profile verifies the returned graph and rejects sequential scans on the five large run and progress tables. This measures a local database statement with a small projection, excluding HTTP, larger graphs and production contention.
+
+## Owner inventory at 100,000 runs per project
+
+On 2026-12-22 PostgreSQL 18.7 executed the read-only inventory under the API role. The original aggregate took 300.277 ms and looked up 100,000 completed jobs by primary key. Moving the open-work predicates to the joins allowed one scan of the open deadline index, reducing the local statement time to 81.014 ms. Those first two trials had no usage reservations.
+
+Adding 200,000 settled reservations to the benchmark exposed a similar pattern in the reservation join. That statement took 257.343 ms. With migration 024 the same populated fixture took 79.201 ms using a single index-only scan of unsettled reservations. The result contained 100,000 runs, 5,000 unmanaged reports, zero open jobs and zero reserved units for the selected project. The exact progress query took 0.338 ms. Run `make profile` to reproduce the populated case. Each duration is a single local EXPLAIN ANALYZE, excluding API middleware, under workstation load. The aggregate still scales with project history. Plan a maintenance window for the transactional index build on any populated database.

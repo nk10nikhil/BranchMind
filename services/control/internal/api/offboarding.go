@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"net/http"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type offboardingImpact struct {
@@ -27,8 +29,8 @@ type reportCounts struct {
 // Jobs, reservations, reports and deletion tasks each have at most one row per run.
 const impactQuery = `SELECT p.id,p.version,
  (SELECT count(*) FROM policy_versions v WHERE (v.org_id,v.project_id)=(p.org_id,p.id)),
- count(r.id),count(j.run_id) FILTER (WHERE NOT j.done),
- coalesce(sum(u.units) FILTER (WHERE u.settled_at IS NULL),0),
+ count(r.id),count(j.run_id),
+ coalesce(sum(u.units),0),
  count(*) FILTER (WHERE t.state='pending' AND e.expires_at>statement_timestamp()),
  count(*) FILTER (WHERE t.state='pending' AND e.expires_at<=statement_timestamp()),
  count(*) FILTER (WHERE t.state='deleted'),
@@ -36,8 +38,8 @@ const impactQuery = `SELECT p.id,p.version,
  count(e.run_id) FILTER (WHERE t.state IS NULL)
  FROM projects p
  LEFT JOIN runs r ON (r.org_id,r.project_id)=(p.org_id,p.id)
- LEFT JOIN jobs j ON (j.org_id,j.run_id)=(r.org_id,r.id)
- LEFT JOIN usage_reservations u ON (u.org_id,u.run_id)=(r.org_id,r.id)
+ LEFT JOIN jobs j ON (j.org_id,j.run_id)=(r.org_id,r.id) AND NOT j.done
+ LEFT JOIN usage_reservations u ON (u.org_id,u.run_id)=(r.org_id,r.id) AND u.settled_at IS NULL
  LEFT JOIN reports e ON (e.org_id,e.run_id)=(r.org_id,r.id)
  LEFT JOIN deletion_tasks t ON (t.org_id,t.run_id)=(e.org_id,e.run_id)
  WHERE p.org_id=$1 AND p.id=$2 GROUP BY p.org_id,p.id`
@@ -52,8 +54,12 @@ func offboardingPreview(ctx context.Context, s scope, r *http.Request) (any, err
 	if err := requireRecentLogin(ctx, s, r); err != nil {
 		return nil, err
 	}
+	return scanImpact(s.tx.QueryRow(ctx, impactQuery, s.org, r.PathValue("id")))
+}
+
+func scanImpact(row pgx.Row) (offboardingImpact, error) {
 	var result offboardingImpact
 	c := &result.Reports
-	err := s.tx.QueryRow(ctx, impactQuery, s.org, r.PathValue("id")).Scan(&result.ProjectID, &result.ProjectVersion, &result.PolicyVersions, &result.RunCount, &result.UnfinishedJobs, &result.ReservedUnits, &c.Active, &c.Expired, &c.Deleted, &c.Quarantined, &c.Unmanaged)
+	err := row.Scan(&result.ProjectID, &result.ProjectVersion, &result.PolicyVersions, &result.RunCount, &result.UnfinishedJobs, &result.ReservedUnits, &c.Active, &c.Expired, &c.Deleted, &c.Quarantined, &c.Unmanaged)
 	return result, err
 }
