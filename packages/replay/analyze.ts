@@ -4,6 +4,7 @@ import { confirm } from "../diff/confirm.ts";
 import { replay, type Targets } from "./pair.ts";
 import type { Config } from "../config/index.ts";
 import { search, type Execute } from "../explorer/search.ts";
+import { selectionActions } from "../explorer/selection.ts";
 import { contextOptions } from "../scheduler-browser/session.ts";
 import type { Action } from "../contracts/model.ts";
 
@@ -59,6 +60,7 @@ export async function analyze(
   config: Config,
   cancel?: AbortSignal,
   trace?: PinnedTrace,
+  scope?: "selection-v1",
 ) {
   const start = performance.now();
   const timeout = AbortSignal.timeout(config.budgets.wallSeconds * 1000);
@@ -67,7 +69,12 @@ export async function analyze(
     replay(browser, targets, steps, inner ?? signal);
   const { found, review, ...stats } = trace
     ? await reproduce(trace, execute, config, browser, signal)
-    : await search(execute, config, { signal });
+    : await search(execute, config, {
+        signal,
+        ...(scope === "selection-v1"
+          ? { grammar: selectionActions, prune: false }
+          : {}),
+      });
   const finding = found
     ? await confirm(
         found,
@@ -88,6 +95,7 @@ export async function analyze(
     engine: "0.1.0",
     normalization: 1,
     project: config.project,
+    ...(scope ? { scope } : {}),
     started: new Date(Date.now() - (performance.now() - start)).toISOString(),
     seed: config.seed,
     dataset: config.dataset,
