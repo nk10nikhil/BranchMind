@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { normalizationVersion } from "../contracts/model.ts";
 import type { Action, Pair } from "../contracts/model.ts";
 import type { Config } from "../config/index.ts";
@@ -5,7 +6,13 @@ import { compare, digest } from "../diff/compare.ts";
 import { actions } from "./grammar.ts";
 
 export type Execute = (steps: Action[], signal?: AbortSignal) => Promise<Pair>;
-type Edge = { steps: Action[]; rank: number; tie: string; from: number };
+type Edge = {
+  steps: Action[];
+  rank: number;
+  tie: string;
+  from: number;
+  prefix?: string;
+};
 type Node = {
   from: number;
   action: Action | null;
@@ -25,6 +32,28 @@ type Options = {
   grammar?: typeof actions;
   signal?: AbortSignal;
 };
+
+function verifyReplay({ base, candidate }: Pair, edge: Edge) {
+  const last = edge.steps.at(-1) ?? null;
+  for (const trace of [base, candidate]) {
+    if (
+      trace.length !== edge.steps.length + 1 ||
+      !isDeepStrictEqual(trace.at(-1)?.action, last)
+    )
+      throw Error("Mismatched replay checkpoint");
+  }
+  // An earlier state or event can drift and then converge again. Match the
+  // complete observed prefix before publishing, pruning or comparing the leaf.
+  if (
+    edge.prefix &&
+    digest([base.slice(0, -1), candidate.slice(0, -1)]) !== edge.prefix
+  )
+    throw Error(
+      edge.steps.length === 1
+        ? "Contaminated initial state"
+        : "Contaminated replay prefix",
+    );
+}
 export async function search(run: Execute, c: Config, options: Options = {}) {
   const started = performance.now(),
     budget = c.budgets;
@@ -38,7 +67,6 @@ export async function search(run: Execute, c: Config, options: Options = {}) {
   let transitions = 0,
     pruned = 0,
     untested = 0,
-    initial = "",
     depthStops = 0,
     bytes = 0;
   let review: Pair | undefined;
@@ -91,9 +119,7 @@ export async function search(run: Execute, c: Config, options: Options = {}) {
       performance.now() - started >= budget.wallSeconds * 800
     )
       return result("deadline");
-    const reset = digest([pair.base[0], pair.candidate[0]]);
-    if (initial && initial !== reset) throw Error("Contaminated initial state");
-    initial = reset;
+    verifyReplay(pair, next);
     const a = pair.base.at(-1)?.state,
       b = pair.candidate.at(-1)?.state;
     if (!a || !b) throw Error("Missing checkpoint");
@@ -144,6 +170,7 @@ export async function search(run: Execute, c: Config, options: Options = {}) {
       if (left.length || right.length) depthStops++;
       continue;
     }
+    const prefix = digest([pair.base, pair.candidate]);
     let releases = 0;
     for (const { action, weight } of left) {
       if (!common.has(JSON.stringify(action))) continue;
@@ -154,6 +181,7 @@ export async function search(run: Execute, c: Config, options: Options = {}) {
       const path = [...steps, action];
       frontier.push({
         steps: path,
+        prefix,
         from: parent,
         rank: options.breadthFirst
           ? -path.length

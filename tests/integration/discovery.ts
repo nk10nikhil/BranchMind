@@ -31,3 +31,33 @@ test("independent discovery reaches submitted identity mismatch", async () => {
     await browser.close();
   }
 });
+
+test("search rejects a changed fixture behind an identical initial screen", async () => {
+  const browser = await chromium.launch({ chromiumSandbox: true });
+  try {
+    await fixturePair("broken", (broken) =>
+      fixturePair("fixed", async (fixed) => {
+        // A subsequent fresh browser gets a different build. Both builds
+        // agree at reset, but the replay no longer reaches the observed list.
+        let changed = false;
+        await assert.rejects(
+          search(async (steps, signal) => {
+            const pair = await replay(
+              browser,
+              changed ? fixed : broken,
+              steps,
+              signal,
+            );
+            if (compare(pair).divergence >= 0) changed = true;
+            return pair;
+          }, defaults),
+          /Contaminated replay prefix/,
+        );
+        assert.ok(changed);
+        assert.equal(browser.contexts().length, 0);
+      }),
+    );
+  } finally {
+    await browser.close();
+  }
+});

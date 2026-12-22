@@ -247,7 +247,8 @@ async function trial(
           ? "evidence"
           : message === "Fixture contract violation"
             ? "fixture-contract"
-            : message === "Contaminated initial state"
+            : message === "Contaminated initial state" ||
+                message === "Contaminated replay prefix"
               ? "contamination"
               : "execution";
     row.verdict = ["deadline", "transitions", "evidence"].includes(row.reason)

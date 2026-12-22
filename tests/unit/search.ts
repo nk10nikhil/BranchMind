@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as fc from "fast-check";
 import { defaults, parseConfig } from "../../packages/config/index.ts";
 import { search } from "../../packages/explorer/search.ts";
-import type { Action, State } from "../../packages/contracts/model.ts";
+import type { Action, Pair, State } from "../../packages/contracts/model.ts";
 import type { Choice } from "../../packages/explorer/grammar.ts";
 import { local } from "../../packages/scheduler-browser/session.ts";
 const state: State = {
@@ -16,7 +16,7 @@ const state: State = {
   pending: [],
   clock: 0,
 };
-const reset = async (steps: Action[]) => {
+const reset = async (steps: Action[]): Promise<Pair> => {
   const trace = [null, ...steps].map((action) => ({
     action,
     state,
@@ -201,4 +201,71 @@ test("observing progress accounts for pruned edges without changing the search",
   assert.equal(observed.pruned, pruned);
   assert.equal(observed.transitions, transitions);
   assert.deepEqual(observed.graph, reference.graph);
+});
+
+test("a converged leaf cannot hide earlier replay drift on either side", async () => {
+  // The first edit changes during a fresh replay, then focus converges again
+  // before the leaf. Checking just the initial or parent state misses this.
+  const chain = (_s: State, _inputs: unknown, history: Action[]) =>
+    history.length < 3 ? grammar().slice(0, 1) : [];
+  for (const side of ["base", "candidate"] as const) {
+    for (const drift of ["state", "event"] as const) {
+      let published = 0;
+      await assert.rejects(
+        search(
+          async (steps) => {
+            const pair = await reset(steps);
+            if (steps.length === 3) {
+              const trace = structuredClone(pair[side]);
+              const frame = trace[1];
+              assert.ok(frame);
+              if (drift === "state")
+                frame.state = { ...state, active: "Other" };
+              else frame.events = ["commit unexpected"];
+              pair[side] = trace;
+            }
+            return pair;
+          },
+          defaults,
+          {
+            grammar: chain,
+            onProgress: ({ graph }) => {
+              published = graph.length;
+            },
+          },
+        ),
+        /Contaminated replay prefix/,
+      );
+      assert.equal(published, 3);
+    }
+  }
+});
+
+test("a missing or substituted action cannot certify a branch", async () => {
+  for (const side of ["base", "candidate"] as const) {
+    for (const edit of ["truncate", "substitute"] as const) {
+      await assert.rejects(
+        search(
+          async (steps) => {
+            const pair = await reset(steps);
+            if (steps.length) {
+              const trace = structuredClone(pair[side]);
+              const frame = trace.at(-1);
+              assert.ok(frame);
+              if (edit === "truncate") trace.pop();
+              else frame.action = { kind: "key", key: "Escape" };
+              pair[side] = trace;
+            }
+            return pair;
+          },
+          defaults,
+          {
+            grammar: (_s, _inputs, history) =>
+              history.length ? [] : grammar(),
+          },
+        ),
+        /Mismatched replay checkpoint/,
+      );
+    }
+  }
 });
