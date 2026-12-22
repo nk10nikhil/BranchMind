@@ -188,17 +188,19 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, denied)
 		return
 	}
-	if !a.allow() {
-		fail(w, throttle)
-		return
-	}
 	if origin == a.origin {
+		w.Header().Set("Access-Control-Expose-Headers", "Retry-After")
 		w.Header().Set("Access-Control-Allow-Origin", origin)
 		w.Header().Set("Access-Control-Allow-Credentials", "true")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Organization-ID, X-BranchMind, Idempotency-Key, Last-Event-ID")
 	}
+	if !a.allow() {
+		fail(w, throttle)
+		return
+	}
 	if r.Method == http.MethodOptions {
+		w.Header().Set("Access-Control-Max-Age", "300")
 		w.WriteHeader(204)
 		return
 	}
