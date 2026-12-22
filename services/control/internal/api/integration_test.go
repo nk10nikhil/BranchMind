@@ -188,6 +188,20 @@ func TestControl(t *testing.T) {
 		t.Fatalf("unexpected leases: %d", len(claims))
 	}
 	old := <-claims
+	progressPath := "runs/" + id + "/progress"
+	check(t, viewer.request("GET", progressPath, "", ""), 403)
+	check(t, bob.request("GET", progressPath, "", ""), 404)
+	snapshot := &scheduler.Progress{Transitions: 2, Nodes: []scheduler.Node{{From: -1, Action: "start"}, {From: 0, Action: "fill"}}}
+	if err = q.HeartbeatProgress(ctx, old, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	live := check(t, alice.request("GET", progressPath, "", ""), 200)
+	if live["activeWorkers"] != float64(1) || live["attempt"] != float64(1) || live["remainingMs"].(float64) <= 0 || live["snapshot"].(map[string]any)["transitions"] != float64(2) {
+		t.Fatal("missing active graph", live)
+	}
+	if !errors.Is(q.HeartbeatProgress(ctx, old, &scheduler.Progress{Nodes: []scheduler.Node{}}), scheduler.ErrStale) {
+		t.Fatal("accepted regressing progress")
+	}
 	if err = q.Heartbeat(ctx, old); err != nil {
 		t.Fatal(err)
 	}
@@ -209,13 +223,20 @@ func TestControl(t *testing.T) {
 	if err != nil || lease.Fence != old.Fence+1 {
 		t.Fatalf("reclaim: %v", err)
 	}
+	if !errors.Is(q.HeartbeatProgress(ctx, old, snapshot), scheduler.ErrStale) {
+		t.Fatal("obsolete progress accepted")
+	}
+	claimed := check(t, alice.request("GET", progressPath, "", ""), 200)
+	if claimed["snapshot"] != nil || claimed["attempt"] != float64(2) {
+		t.Fatal("retry inherited an earlier graph", claimed)
+	}
 	if !errors.Is(q.Complete(ctx, old, "pass", 30), scheduler.ErrStale) {
 		t.Fatal("stale finalization")
 	}
 	if err = q.Complete(ctx, lease, "pass", 301); err == nil {
 		t.Fatal("overspend accepted")
 	}
-	if err = q.Complete(ctx, lease, "blocking", 12); err != nil {
+	if err = q.Publish(ctx, lease, "blocking", 12, scheduler.Report{Progress: snapshot}); err != nil {
 		t.Fatal(err)
 	}
 	if !errors.Is(q.Complete(ctx, lease, "pass", 30), scheduler.ErrStale) {
@@ -226,6 +247,24 @@ func TestControl(t *testing.T) {
 	}
 	if got := check(t, alice.request("GET", "runs/"+id+"/events", "", ""), 200); len(got["items"].([]any)) != 6 {
 		t.Fatal(got)
+	}
+	terminal := check(t, alice.request("GET", progressPath, "", ""), 200)
+	if terminal["activeWorkers"] != float64(0) || terminal["remainingMs"] != float64(0) || terminal["snapshot"] == nil || terminal["status"] != "completed" {
+		t.Fatal("missing terminal graph", terminal)
+	}
+	if tag, err := q.Pool.Exec(ctx, "DELETE FROM exploration_progress WHERE run_id=$1", id); err != nil || tag.RowsAffected() != 0 {
+		t.Fatal("premature graph deletion", err)
+	}
+	exec("UPDATE exploration_progress SET recorded_at=now()-interval '8 days' WHERE run_id=$1", id)
+	expiredView := check(t, alice.request("GET", progressPath, "", ""), 200)
+	if expiredView["snapshot"] != nil || expiredView["elapsedMs"] != terminal["elapsedMs"] {
+		t.Fatal("expired graph remained visible or timer advanced", expiredView)
+	}
+	if n, err := q.ExpireProgress(ctx); err != nil || n != 1 {
+		t.Fatal("expired projection retained", n, err)
+	}
+	if n, err := q.ExpireProgress(ctx); err != nil || n != 0 {
+		t.Fatal("graph cleanup not idempotent", n, err)
 	}
 	cancelID := check(t, eng.intake("cancel", 3), 202)["id"].(string)
 	active, err := q.Claim(ctx)

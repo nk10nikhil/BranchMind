@@ -48,6 +48,7 @@ func run() error {
 	default:
 		return errors.New("BM_QUEUE_METRICS must be 0 or 1")
 	}
+	q := scheduler.Queue{Pool: p}
 	switch os.Getenv("BM_LOCAL_EXPIRY") {
 	case "", "0":
 	case "1":
@@ -61,6 +62,9 @@ func run() error {
 				case <-ctx.Done():
 					return
 				case <-ticker.C:
+					if _, err := q.ExpireProgress(ctx); err != nil && ctx.Err() == nil {
+						slog.Warn("expired graph cleanup deferred")
+					}
 					for range 8 {
 						err := local.SweepOne(ctx, p)
 						if errors.Is(err, pgx.ErrNoRows) {
@@ -78,7 +82,6 @@ func run() error {
 	default:
 		return errors.New("BM_LOCAL_EXPIRY must be 0 or 1")
 	}
-	q := scheduler.Queue{Pool: p}
 	deliveries := github.Batch{Pool: p}
 	stopped := make(chan struct{})
 	go func() {

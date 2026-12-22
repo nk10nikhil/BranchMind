@@ -540,6 +540,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/runs/{id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRunProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -767,6 +783,24 @@ export interface components {
             baseSha: string;
             headSha: string;
             fixedSha: string;
+        };
+        RunProgress: {
+            /** @enum {string} */
+            status: "queued" | "preparing" | "exploring" | "confirming" | "finalizing" | "completed" | "cancel_requested" | "cancelled" | "timed_out" | "failed" | "superseded";
+            elapsedMs: number;
+            remainingMs: number;
+            activeWorkers: number;
+            attempt: number;
+            snapshot?: {
+                transitions: number;
+                pruned: number;
+                nodes: {
+                    from: number;
+                    /** @enum {string} */
+                    action: "start" | "fill" | "focus" | "clear" | "click" | "key" | "release" | "tick";
+                    difference: boolean;
+                }[];
+            };
         };
     };
     responses: {
@@ -1866,6 +1900,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Environments"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getRunProgress: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Organization-ID": components["parameters"]["org"];
+            };
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunProgress"];
                 };
             };
             default: components["responses"]["Error"];

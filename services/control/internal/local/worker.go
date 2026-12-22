@@ -124,7 +124,11 @@ type reportIdentity struct {
 	Engine, Dataset, Browser, Classification, Scope string
 	Revisions                                       []string
 	Seed                                            *int
-	Stats                                           struct{ Reason string }
+	Transitions                                     int
+	Stats                                           struct {
+		Reason         string
+		States, Pruned int
+	}
 }
 
 func (r reportIdentity) matches(l scheduler.Lease) bool {
@@ -218,10 +222,11 @@ func Execute(parent context.Context, q scheduler.Queue, l scheduler.Lease) error
 		}
 	}()
 	cmd := command(ctx)
-	cmd.Env = append(cmd.Env, "TMPDIR="+scratch)
+	cmd.Env = append(cmd.Env, "TMPDIR="+scratch, "BM_PROGRESS=1")
 	cmd.Stdin = bytes.NewReader(append(job, '\n'))
-	var out limited
+	var out workerStream
 	cmd.Stdout = &out
+	var last *scheduler.Progress
 	finished := make(chan error, 1)
 	go func() { finished <- cmd.Run() }()
 	ticker := time.NewTicker(time.Second)
@@ -229,7 +234,13 @@ func Execute(parent context.Context, q scheduler.Queue, l scheduler.Lease) error
 	for {
 		select {
 		case <-ticker.C:
-			if err := q.Heartbeat(ctx, l); err != nil {
+			snapshot := out.latest.Load()
+			if last == snapshot {
+				snapshot = nil
+			} else {
+				last = snapshot
+			}
+			if err := q.HeartbeatProgress(ctx, l, snapshot); err != nil {
 				cancel()
 				<-finished
 				return err
@@ -239,12 +250,11 @@ func Execute(parent context.Context, q scheduler.Queue, l scheduler.Lease) error
 				return err
 			}
 			interrupted = false
-			var result wire
-			dec := json.NewDecoder(&out.Buffer)
-			dec.DisallowUnknownFields()
-			if dec.Decode(&result) != nil || dec.Decode(new(any)) != io.EOF || result.Units == nil || *result.Units < 1 || *result.Units > l.Budget {
-				return errors.New("invalid worker response")
+			result, err := out.finish(l.Budget)
+			if err != nil {
+				return err
 			}
+			snapshot := out.latest.Load()
 			data, err := ReadReport(result.ReportID)
 			if err != nil {
 				return err
@@ -253,12 +263,15 @@ func Execute(parent context.Context, q scheduler.Queue, l scheduler.Lease) error
 			if json.Unmarshal(data, &r) != nil || !r.matches(l) {
 				return errors.New("evidence identity mismatch")
 			}
+			if r.Stats.States != len(snapshot.Nodes) || r.Transitions != snapshot.Transitions || r.Stats.Pruned != snapshot.Pruned {
+				return errOutput
+			}
 			if l.Source != nil && (r.Browser != plan.Browser || (r.Stats.Reason != "replayed" && r.Stats.Reason != "signature-changed")) {
 				return errors.New("wrong reproduction context")
 			}
 			verdict := "incomplete"
 			expected := "incomplete"
-			report := scheduler.Report{ManagedJSON: true, ID: result.ReportID, Sum: sha256.Sum256(data), Size: len(data)}
+			report := scheduler.Report{Progress: snapshot, ManagedJSON: true, ID: result.ReportID, Sum: sha256.Sum256(data), Size: len(data)}
 			switch r.Classification {
 			case "confirmed":
 				report.Finding, err = confirmedFinding(data)

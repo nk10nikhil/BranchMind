@@ -123,17 +123,24 @@ func (q Queue) Claim(ctx context.Context) (Lease, error) {
 }
 
 func (q Queue) Heartbeat(ctx context.Context, l Lease) error {
-	tag, err := q.Pool.Exec(ctx, `UPDATE jobs SET lease_until=least(deadline,clock_timestamp()+interval '15 seconds')
+	return q.HeartbeatProgress(ctx, l, nil)
+}
+
+func (q Queue) HeartbeatProgress(ctx context.Context, l Lease, p *Progress) error {
+	return pgx.BeginFunc(ctx, q.Pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE jobs SET lease_until=least(deadline,clock_timestamp()+interval '15 seconds')
    WHERE org_id=$1 AND run_id=$2 AND attempt=$3 AND fence=$4 AND lease_until>clock_timestamp() AND NOT done
       AND NOT EXISTS (SELECT FROM retired_fixture_runs f WHERE (f.org_id,f.run_id)=($1,$2))`,
-		l.OrgID, l.RunID, l.Attempt, l.Fence)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() != 1 {
-		return ErrStale
-	}
-	return nil
+			l.OrgID, l.RunID, l.Attempt, l.Fence)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrStale
+		}
+		return saveProgress(ctx, tx, l, p)
+	})
+
 }
 
 func move(ctx context.Context, tx pgx.Tx, l Lease, status, verdict string) error {
@@ -158,6 +165,7 @@ type Finding struct {
 }
 
 type Report struct {
+	Progress    *Progress
 	ManagedJSON bool
 	Finding     *Finding
 	ID          string
@@ -193,6 +201,9 @@ func (q Queue) Publish(ctx context.Context, l Lease, verdict string, units int, 
 			if _, err = tx.Exec(ctx, "INSERT INTO reports(org_id,run_id,attempt,report_id,sha256,bytes) VALUES($1,$2,$3,$4,$5,$6)", l.OrgID, l.RunID, l.Attempt, report.ID, report.Sum[:], report.Size); err != nil {
 				return err
 			}
+		}
+		if err := saveProgress(ctx, tx, l, report.Progress); err != nil {
+			return err
 		}
 		if report.ManagedJSON {
 			if _, err = tx.Exec(ctx, "INSERT INTO deletion_tasks(org_id,run_id) VALUES($1,$2)", l.OrgID, l.RunID); err != nil {

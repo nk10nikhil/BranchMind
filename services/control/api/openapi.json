@@ -1582,6 +1582,34 @@
           }
         }
       }
+    },
+    "/v1/runs/{id}/progress": {
+      "get": {
+        "operationId": "getRunProgress",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunProgress"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2507,6 +2535,112 @@
           "fixedSha": {
             "type": "string",
             "pattern": "^[a-f0-9]{40}$"
+          }
+        }
+      },
+      "RunProgress": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "elapsedMs",
+          "remainingMs",
+          "activeWorkers",
+          "attempt"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "preparing",
+              "exploring",
+              "confirming",
+              "finalizing",
+              "completed",
+              "cancel_requested",
+              "cancelled",
+              "timed_out",
+              "failed",
+              "superseded"
+            ]
+          },
+          "elapsedMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "remainingMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 600000
+          },
+          "activeWorkers": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "snapshot": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "transitions",
+              "pruned",
+              "nodes"
+            ],
+            "properties": {
+              "transitions": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1500
+              },
+              "pruned": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1500
+              },
+              "nodes": {
+                "type": "array",
+                "maxItems": 250,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "from",
+                    "action",
+                    "difference"
+                  ],
+                  "properties": {
+                    "from": {
+                      "type": "integer",
+                      "minimum": -1,
+                      "maximum": 248
+                    },
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "start",
+                        "fill",
+                        "focus",
+                        "clear",
+                        "click",
+                        "key",
+                        "release",
+                        "tick"
+                      ]
+                    },
+                    "difference": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
