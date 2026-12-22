@@ -1,3 +1,4 @@
+export const normalizationVersion = 2;
 export type RecordValue = { query: string; id: string; label: string };
 export type Dataset = {
   path: string;

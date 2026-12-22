@@ -1,3 +1,4 @@
+import { normalizationVersion } from "../contracts/model.ts";
 import type { Action, Pair } from "../contracts/model.ts";
 import type { Config } from "../config/index.ts";
 import { compare, digest } from "../diff/compare.ts";
@@ -98,7 +99,7 @@ export async function search(run: Execute, c: Config, options: Options = {}) {
     if (!a || !b) throw Error("Missing checkpoint");
     const diff = compare(pair);
     const canonical = JSON.stringify([
-      1,
+      normalizationVersion,
       a,
       b,
       steps.slice(-2),

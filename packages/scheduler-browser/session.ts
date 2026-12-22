@@ -68,6 +68,7 @@ export class Session {
   clock = 0;
   receipts: string[] = [];
   failed = false;
+  unsupported?: "native dialog" | "download" | "popup";
   constructor(
     page: Page,
     origin: string,
@@ -143,6 +144,24 @@ export class Session {
   async open(context: BrowserContext) {
     const page = this.page;
     page.setDefaultTimeout(3000);
+    page.on("dialog", (dialog) => {
+      this.unsupported ??= "native dialog";
+      void dialog.dismiss().catch(() => {
+        this.failed = true;
+      });
+    });
+    page.on("download", (download) => {
+      this.unsupported ??= "download";
+      void download.cancel().catch(() => {
+        this.failed = true;
+      });
+    });
+    page.on("popup", (popup) => {
+      this.unsupported ??= "popup";
+      void popup.close().catch(() => {
+        this.failed = true;
+      });
+    });
     page.on("pageerror", () => {
       this.failed = true;
     });
@@ -167,6 +186,7 @@ export class Session {
       this.clock,
       this.data.sink,
     );
+    if (this.unsupported) throw Error(`Unsupported ${this.unsupported}`);
     if (
       this.failed ||
       (state.selection && state.selection.status !== 200) ||

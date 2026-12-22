@@ -1,3 +1,4 @@
+import { normalizationVersion } from "../contracts/model.ts";
 import type { Browser } from "playwright";
 import { compare, digest } from "../diff/compare.ts";
 import { confirm } from "../diff/confirm.ts";
@@ -103,7 +104,7 @@ export async function analyze(
   const report = {
     version: 1 as const,
     engine: "0.1.0",
-    normalization: 1,
+    normalization: normalizationVersion,
     project: config.project,
     ...(scope ? { scope } : {}),
     started: new Date(Date.now() - (performance.now() - start)).toISOString(),

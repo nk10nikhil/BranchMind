@@ -23,3 +23,9 @@ Save changes as immutable rows and pin the effective revision at admission. Old 
 ## 008 • Revision ordering
 
 Record the origin of a comparison at admission. Only service-owned work follows the lifetime of a provider delivery. Serialize claims and settlement against delivery updates, with a separate read after lock acquisition. The signed timestamp orders distinct revisions. An authoritative provider read still gates Check publication.
+
+## 009 • Semantic normalization v2
+
+Include the normalization version in paired-state keys and reports. Keep existing v1 report evidence readable. The pinned fixture observer now recognizes explicit ARIA names, referenced labels and native form labels, collapses name whitespace, and distinguishes checked, mixed, disabled and selected states. It excludes passwords from focus, descendant and control names. It does not use editable contents as a label. Only the declared synthetic output is a submission sink.
+
+A frame, canvas, upload, ambiguous output, oversized name or more than 100 visible controls interrupts observation. Native dialog, download and popup events invalidate the checkpoint. These limits keep unsupported interactions from looking like exhaustive coverage. This remains a fixture-specific subset of accessible name computation. Observing native form controls does not expand the approved action policy or target allowlist.
