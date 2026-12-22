@@ -1,5 +1,5 @@
 // Package identity exercises an OIDC authorization code flow against a synthetic
-// provider. No HTTP handlers, live discovery or session issuance are enabled.
+// provider. No live discovery or public routes are enabled.
 package identity
 
 import (
@@ -49,6 +49,7 @@ type Challenge struct {
 	Binding string // server-generated browser cookie, never part of the URL
 }
 type attempt struct {
+	binding         [32]byte
 	nonce, verifier string
 	created         time.Time
 	admin           bool
@@ -101,13 +102,29 @@ func (f *Flow) Begin(admin bool) (Challenge, error) {
 	}
 	// Generate independent high-entropy values for the cookie, state, nonce and PKCE.
 	state, binding := oauth2.GenerateVerifier(), oauth2.GenerateVerifier()
-	a := attempt{nonce: oauth2.GenerateVerifier(), verifier: oauth2.GenerateVerifier(), created: now, admin: admin}
+	a := attempt{binding: sha256.Sum256([]byte(binding)), nonce: oauth2.GenerateVerifier(), verifier: oauth2.GenerateVerifier(), created: now, admin: admin}
 	f.pending[sha256.Sum256([]byte(state+binding))] = a
 	options := []oauth2.AuthCodeOption{oidc.Nonce(a.nonce), oauth2.S256ChallengeOption(a.verifier)}
 	if admin {
 		options = append(options, oauth2.SetAuthURLParam("prompt", "login"), oauth2.SetAuthURLParam("max_age", "300"))
 	}
 	return Challenge{URL: f.config.AuthCodeURL(state, options...), Binding: binding}, nil
+}
+
+// A new sign-in replaces the previous browser challenge. Logout must
+// invalidate it even if the browser restores a discarded cookie.
+func (f *Flow) discard(binding string) {
+	if len(binding) != 43 {
+		return
+	}
+	match := sha256.Sum256([]byte(binding))
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for digest, a := range f.pending {
+		if a.binding == match {
+			delete(f.pending, digest)
+		}
+	}
 }
 
 func (f *Flow) consume(binding, state string) (attempt, bool) {

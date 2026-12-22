@@ -1,6 +1,6 @@
 # Synthetic OpenID Connect verification
 
-[The adapter](../../services/control/internal/identity) exercises authorization code sign-in using an injected HTTP transport and reserved `.test` hosts. It exposes no HTTP route, registers no identity provider and creates no sessions. The local dashboard continues to use its synthetic accounts. Production initialization remains disabled.
+[The adapter](../../services/control/internal/identity) exercises authorization code sign-in using an injected HTTP transport and reserved `.test` hosts. The isolated [HTTP handler](../../services/control/internal/identity/browser.go) exercises session issuance in a disposable database. No application server mounts these routes. The local dashboard continues to use its synthetic accounts. Production initialization remains disabled.
 
 ## Run
 
@@ -13,7 +13,7 @@ go vet ./internal/identity
 go test -race -cover -count=3 ./internal/identity
 ```
 
-On Ubuntu 26.04 amd64 on 2026-12-21 these checks passed, with 97.9% statement coverage in this package. Root `make test-control` passed too. The initial code-length expression exceeded Go's regex repetition bound. The adapter now checks the 2,048-byte ceiling separately and rejects empty and oversized codes before exchange. Tests generate ephemeral keys and client secrets, sign synthetic ID tokens, and serve a synthetic public key set in memory. The provider observes the exact redirect, grant type, S256 proof and confidential client authentication. Sixteen competing callbacks consume one state and produce one token request.
+On Ubuntu 26.04 amd64 on 2026-12-21 these checks passed, with 97.9% statement coverage in the original adapter. Root `make test-control` passed too. The initial code-length expression exceeded Go's regex repetition bound. The adapter now checks the 2,048-byte ceiling separately and rejects empty and oversized codes before exchange. Tests generate ephemeral keys and client secrets, sign synthetic ID tokens, and serve a synthetic public key set in memory. The provider observes the exact redirect, grant type, S256 proof and confidential client authentication. Sixteen competing callbacks consume one state and produce one token request.
 
 ## Verification rules
 
@@ -26,4 +26,15 @@ On Ubuntu 26.04 amd64 on 2026-12-21 these checks passed, with 97.9% statement co
 
 Review the provider's issuer, exact callback registrations, trusted key rollover, TLS policy, clock synchronization, MFA enforcement and claim semantics in a separately approved sandbox. Provision and rotate the confidential client secret in a managed store. Validate concrete provider endpoints through deployment configuration and keep the test-only transport separate. No production endpoints or credentials are configured here.
 
-The callback handler still needs to bind the challenge to a host-only Secure, HttpOnly, SameSite=Lax cookie, reject malformed query parsing, enforce a request size limit, remove the binding after consumption and avoid logging callback parameters. Persist attempts with atomic consumption across replicas before allowing multiple instances. Rate-limit challenges and exchanges. Recover the account through the issuer and subject, enforce fresh MFA after role lookup, rotate the opaque session and preserve the existing CSRF and membership checks. Test logout, session revocation and account offboarding in that deployment.
+Persist attempts with atomic consumption across replicas before allowing multiple instances. Add per-source rate limits, bound requests at ingress and exclude all callback URLs from logs. Verify in-flight exchanges racing session revocation, identity deprovisioning, logout and account offboarding. Integrating with application routes will require rechecking membership on each operation and recent MFA on privileged actions.
+
+## Isolated browser handler
+
+Run `make test-control` from the repository root. This includes the PostgreSQL tests skipped by a direct Go invocation without a disposable cluster. Tests use Go HTTP requests with synthetic TLS state and an in-memory token and key provider. They exercise the following behavior.
+
+- A same-origin POST to `/signin/start` requests fresh MFA for all users. A host-only Secure, HttpOnly, SameSite=Lax cookie binds the attempt for three minutes. Starting over discards the previous pending binding.
+- The exact HTTPS callback accepts a GET with at most 4,096 bytes of query data. It rejects duplicate or malformed parameters, clears the binding, and returns a fixed local redirect on success. It never echoes claims or provider errors.
+- Only prelinked issuer and subject pairs with existing membership can rotate sessions. The database transaction retains the signed authentication time and stores a digest separate from the loopback login format. A failed rotation preserves the old session.
+- Same-origin POST to `/signin/refresh` renews the 30-minute idle deadline up to an eight-hour absolute limit. Starts, callbacks and refreshes share a handler budget of 120 requests per minute. Logout at `/signin/logout` accepts same-origin POST independently of this budget, revokes the current session and discards the browser's pending challenge.
+
+On 2026-12-22 a regression test reproduced three callbacks completing after logout. Clearing the cookie had left the server-side challenge usable. The handler now removes pending attempts by binding digest. Three disposable race runs passed with 93.3% package statement coverage. This does not establish hosted sign-in, provider logout or protection against already in-flight exchanges.
