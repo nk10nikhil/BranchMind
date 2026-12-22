@@ -53,6 +53,9 @@ SQL
 } | psql -Xq -v ON_ERROR_STOP=1 -U bm_migrate
 (cd services/control && go run ./cmd/migrate)
 psql -Xq -v ON_ERROR_STOP=1 -U bm_migrate -f db/seeds/local.sql
+if [[ $# == 1 && "$1" == scripts/journey.sh ]]; then
+  psql -Xq -v ON_ERROR_STOP=1 -U bm_migrate -f db/seeds/journey.sql
+fi
 printf '*:5432:branchmind_local:bm_api:%s\n*:5432:branchmind_local:bm_scheduler:%s\n' "$api" "$scheduler" > "$PGPASSFILE"
 unset api scheduler
 # The fixture integration test owns setup and checks settlement directly.

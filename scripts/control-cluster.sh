@@ -31,5 +31,8 @@ CREATE DATABASE branchmind_local;
 SQL
 (cd services/control && go run ./cmd/migrate)
 psql -Xq -v ON_ERROR_STOP=1 -f db/seeds/local.sql
+if [[ $# == 1 && "$1" == scripts/journey.sh ]]; then
+  psql -Xq -v ON_ERROR_STOP=1 -U bm_migrate -f db/seeds/journey.sql
+fi
 unset PGUSER
 "$@"

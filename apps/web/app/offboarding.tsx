@@ -143,6 +143,31 @@ export function Offboarding({
               </dl>
             </>
           )}
+          <h3>Repository bindings</h3>
+          {Number.isSafeInteger(impact.enabledBindings) &&
+          Number.isSafeInteger(impact.disabledBindings) ? (
+            <>
+              <dl aria-label="Local repository bindings">
+                <div>
+                  <dt>Enabled</dt>
+                  <dd>{impact.enabledBindings}</dd>
+                </div>
+                <div>
+                  <dt>Disabled</dt>
+                  <dd>{impact.disabledBindings}</dd>
+                </div>
+              </dl>
+              <p>
+                These counts reflect local settings. Verify installation access
+                separately.
+              </p>
+            </>
+          ) : (
+            <p role="alert">
+              Binding counts are unavailable. Check the API version before using
+              this preview.
+            </p>
+          )}
           <h3>Report files</h3>
           <dl>
             <div>
@@ -184,8 +209,8 @@ export function Offboarding({
             </p>
           )}
           <p>
-            Provider bindings, backups, downloaded copies and files without a
-            report record are excluded.
+            Backups, downloaded copies and files without a report record are
+            excluded.
           </p>
         </div>
       )}

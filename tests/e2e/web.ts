@@ -702,6 +702,13 @@ try {
         await open.focus();
         await page.keyboard.press("Enter");
         await impact.getByText("Report files", { exact: true }).waitFor();
+        assert.deepEqual(
+          await impact
+            .getByLabel("Local repository bindings")
+            .locator("dd")
+            .allInnerTexts(),
+          ["1", "2"],
+        );
         assert.equal(
           await impact.locator("dl").last().locator("dd").first().innerText(),
           "1",
@@ -741,6 +748,13 @@ try {
         });
         await click("Preview organization offboarding");
         await inventory.getByText("Open invitations").waitFor();
+        assert.deepEqual(
+          await inventory
+            .getByLabel("Local repository bindings")
+            .locator("dd")
+            .allInnerTexts(),
+          ["1", "2"],
+        );
         assert.equal(await inventory.locator("h2").innerText(), "Atlas");
         assert.deepEqual(
           await inventory.locator("dl").nth(1).locator("dd").allInnerTexts(),
