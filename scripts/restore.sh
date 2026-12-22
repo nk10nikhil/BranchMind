@@ -74,6 +74,16 @@ BEGIN
    RAISE EXCEPTION 'Incorrect broker grants, policies or restored receipts';
  END IF;
  IF NOT EXISTS (SELECT FROM pg_proc p JOIN pg_roles r ON p.proowner=r.oid
+     WHERE p.oid='public.binding_inventory'::regproc AND p.prosecdef
+     AND r.rolname='bm_binding_inventory' AND NOT r.rolcanlogin AND NOT r.rolsuper
+     AND NOT r.rolbypassrls AND has_function_privilege('bm_api',p.oid,'EXECUTE')
+     AND NOT has_function_privilege('bm_scheduler',p.oid,'EXECUTE')
+     AND NOT has_column_privilege(r.oid,'repository_bindings','repository_id','SELECT')
+     AND NOT has_column_privilege(r.oid,'repository_bindings','installation_id','SELECT')
+     AND NOT has_column_privilege(r.oid,'repository_bindings','service_actor','SELECT')) THEN
+   RAISE EXCEPTION 'Incorrect binding inventory owner or grants';
+ END IF;
+ IF NOT EXISTS (SELECT FROM pg_proc p JOIN pg_roles r ON p.proowner=r.oid
      WHERE p.oid='public.request_check_reconciliation'::regproc AND p.prosecdef
      AND r.rolname='bm_check_recovery' AND NOT r.rolcanlogin AND NOT r.rolsuper
      AND NOT r.rolbypassrls AND has_function_privilege('bm_api',p.oid,'EXECUTE')

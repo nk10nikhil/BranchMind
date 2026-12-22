@@ -16,7 +16,8 @@ func TestOffboardingPreview(t *testing.T) {
 	}
 	ctx := t.Context()
 	admin := pool(t, "bm_migrate")
-	app, err := New(pool(t, "bm_api"), origin, revisions)
+	db := pool(t, "bm_api")
+	app, err := New(db, origin, revisions)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,8 +50,12 @@ func TestOffboardingPreview(t *testing.T) {
 	check(t, owner.request("GET", orgPath+"?confirm=yes", "", ""), 400)
 	check(t, owner.request("GET", "organizations/00000000-0000-0000-0000-000000000000/offboarding-preview", "", ""), 404)
 	check(t, client{api: app}.request("GET", path, "", ""), 401)
+	var manager client
 	for _, role := range []string{"admin", "engineer", "reviewer", "viewer"} {
 		user := actor(role)
+		if role == "admin" {
+			manager = user
+		}
 		check(t, user.request("GET", path, "", ""), 403)
 		check(t, user.request("GET", orgPath, "", ""), 403)
 	}
@@ -85,6 +90,52 @@ func TestOffboardingPreview(t *testing.T) {
 	}
 	empty := preview(owner.project)
 	sibling := check(t, owner.request("POST", "projects", `{"name":"Other","slug":"other"}`, ""), 201)["id"].(string)
+	// Both disabled and enabled local links matter during offboarding.
+	var installation int64
+	if err := admin.QueryRow(ctx, "SELECT coalesce(max(installation_id),710000)+1 FROM repository_bindings").Scan(&installation); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO repository_bindings(org_id,project_id,installation_id,repository_id,enabled)
+ VALUES ($1,$2,$4,710001,true),($1,$2,$4,710002,false),($1,$3,$4,710003,true)`, org, owner.project, sibling, installation)
+	exec(`INSERT INTO repository_bindings(org_id,project_id,installation_id,repository_id,enabled)
+ SELECT org_id,id,$2,710004,true FROM projects WHERE id=$1`, other, installation)
+	// Verify the database boundary independently of HTTP authorization.
+	var foreignOrg string
+	if err := admin.QueryRow(ctx, "SELECT org_id FROM projects WHERE id=$1", other).Scan(&foreignOrg); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []client{owner, manager, stale} {
+		func() {
+			tx, err := db.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(ctx)
+			var n int
+			if err := tx.QueryRow(ctx, "SELECT count(*) FROM binding_inventory($1,NULL)", org).Scan(&n); err != nil || n != 0 {
+				t.Fatal("missing context", n, err)
+			}
+			sum := sha256.Sum256([]byte(c.cookie.Value))
+			tag, err := tx.Exec(ctx, `SELECT set_config('bm.org',$1,true),set_config('bm.actor',user_id::text,true),
+ set_config('bm.role_session',encode(digest,'hex'),true) FROM sessions WHERE digest=$2`, org, sum[:])
+			if err != nil || tag.RowsAffected() != 1 {
+				t.Fatal("session setup", err)
+			}
+			var safe bool
+			if err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT FROM repository_bindings)
+ AND NOT pg_has_role('bm_binding_inventory','MEMBER')
+ AND NOT EXISTS (SELECT FROM binding_inventory($1,NULL))`, foreignOrg).Scan(&safe); err != nil || !safe {
+				t.Fatal("binding disclosure", err)
+			}
+			want := 0
+			if c.cookie.Value == owner.cookie.Value {
+				want = 1
+			}
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM binding_inventory($1,NULL)`, org).Scan(&n); err != nil || n != want {
+				t.Fatal("binding access", n, err)
+			}
+		}()
+	}
 	q := scheduler.Queue{Pool: pool(t, "bm_scheduler")}
 	for i, state := range []string{"active", "expired", "deleted", "quarantined", "unmanaged"} {
 		id := check(t, owner.intake(fmt.Sprintf("preview-%d", i), i), 202)["id"].(string)
@@ -103,13 +154,17 @@ func TestOffboardingPreview(t *testing.T) {
 		}
 	}
 	queued := check(t, owner.intake("preview-job", 42), 202)["id"].(string)
-	expected := map[string]any{"projectId": owner.project, "projectVersion": float64(1), "policyVersions": float64(1), "runCount": float64(6), "unfinishedJobs": float64(1), "reservedUnits": float64(300),
+	expected := map[string]any{"enabledBindings": float64(1), "disabledBindings": float64(1), "projectId": owner.project, "projectVersion": float64(1), "policyVersions": float64(1), "runCount": float64(6), "unfinishedJobs": float64(1), "reservedUnits": float64(300),
 		"reports": map[string]any{"active": float64(1), "expired": float64(1), "deleted": float64(1), "quarantined": float64(1), "unmanaged": float64(1)}}
 	for range 2 {
 		if got := preview(owner.project); !reflect.DeepEqual(got, expected) {
 			t.Fatal("wrong preview", got)
 		}
 	}
+	if empty["enabledBindings"] != float64(0) || empty["disabledBindings"] != float64(0) {
+		t.Fatal("unexpected initial counts", empty)
+	}
+	empty["enabledBindings"] = float64(1)
 	empty["projectId"] = sibling
 	if got := preview(sibling); !reflect.DeepEqual(got, empty) || got["runCount"] != float64(0) {
 		t.Fatal("project totals leaked", got)
@@ -122,6 +177,7 @@ func TestOffboardingPreview(t *testing.T) {
  SELECT o.id,o.name,u.id,a.id,'viewer',now()-interval '25 hours',now()-interval '1 hour'
  FROM organizations o,users u,users a WHERE o.id=$1 AND a.name=$2 AND u.name='bob'`, org, "owner-"+org)
 	wantOrg := map[string]any{
+		"enabledBindings": float64(2), "disabledBindings": float64(1),
 		"organizationId": org, "projects": float64(2), "members": float64(5),
 		"owners": float64(1), "invitations": float64(1), "runCount": float64(6),
 		"unfinishedJobs": float64(1), "reservedUnits": float64(300), "reports": expected["reports"],
@@ -129,6 +185,9 @@ func TestOffboardingPreview(t *testing.T) {
 	if got := check(t, owner.request("GET", orgPath, "", ""), 200); !reflect.DeepEqual(got, wantOrg) {
 		t.Fatal("wrong organization inventory", got)
 	}
+	exec("UPDATE repository_bindings SET enabled=false WHERE org_id=$1", org)
+	wantOrg["enabledBindings"] = float64(0)
+	wantOrg["disabledBindings"] = float64(3)
 	exec("UPDATE invitations SET state='revoked' WHERE org_id=$1", org)
 	check(t, owner.request("POST", "runs/"+queued+"/cancel", "", ""), 200)
 	for _, key := range []string{"invitations", "unfinishedJobs", "reservedUnits"} {

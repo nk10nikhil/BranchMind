@@ -1637,7 +1637,7 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "Read-only snapshot of project work and report retention. Requires an owner authenticated within five minutes. No confirmation or deletion is accepted."
+        "description": "Read-only snapshot of project work and report retention. Requires an owner authenticated within five minutes. No confirmation or deletion is accepted. Includes only aggregate counts of local repository bindings."
       }
     },
     "/v1/organizations/{id}/offboarding-preview": {
@@ -1666,7 +1666,7 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "Local organization counts only. Requires an owner authenticated within five minutes. No identifiers for individual members or reports. Excludes provider bindings, backups and exports."
+        "description": "Local organization counts only. Requires an owner authenticated within five minutes. No identifiers for individual members or reports. Excludes backups and exports. Includes only aggregate counts of local repository bindings."
       }
     },
     "/v1/runs/{id}/retention-hold": {
@@ -2786,7 +2786,9 @@
           "runCount",
           "unfinishedJobs",
           "reservedUnits",
-          "reports"
+          "reports",
+          "enabledBindings",
+          "disabledBindings"
         ],
         "properties": {
           "projectId": {
@@ -2816,6 +2818,16 @@
           },
           "reports": {
             "$ref": "#/components/schemas/Retention"
+          },
+          "enabledBindings": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Local repository bindings only. No live provider verification."
+          },
+          "disabledBindings": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Local repository bindings only. No live provider verification."
           }
         }
       },
@@ -2831,7 +2843,9 @@
           "runCount",
           "unfinishedJobs",
           "reservedUnits",
-          "reports"
+          "reports",
+          "enabledBindings",
+          "disabledBindings"
         ],
         "properties": {
           "organizationId": {
@@ -2868,6 +2882,16 @@
           },
           "reports": {
             "$ref": "#/components/schemas/Retention"
+          },
+          "enabledBindings": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Local repository bindings only. No live provider verification."
+          },
+          "disabledBindings": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Local repository bindings only. No live provider verification."
           }
         }
       },

@@ -21,12 +21,18 @@ func TestProgressPlan(t *testing.T) {
  AND (SELECT count(*) FROM exploration_progress)=10000`).Scan(&org, &actor, &run, &project); err != nil {
 		t.Fatal(err)
 	}
+	var digest string
+	if err := admin.QueryRow(ctx, `INSERT INTO sessions(digest,user_id,idle_until,expires_at)
+ VALUES(sha256(uuid_send(gen_random_uuid())),$1,now()+interval '5 minutes',now()+interval '1 hour')
+ RETURNING encode(digest,'hex')`, actor).Scan(&digest); err != nil {
+		t.Fatal(err)
+	}
 	tx, err := pool(t, "bm_api").Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, "SELECT set_config('bm.org',$1,true), set_config('bm.actor',$2,true)", org, actor); err != nil {
+	if _, err = tx.Exec(ctx, "SELECT set_config('bm.org',$1,true), set_config('bm.actor',$2,true),set_config('bm.role_session',$3,true)", org, actor, digest); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := tx.Query(ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT TEXT) "+progressQuery, org, run)
@@ -78,14 +84,14 @@ func TestProgressPlan(t *testing.T) {
 	t.Run("OrganizationImpact", func(t *testing.T) {
 		checkPlan(t, organizationImpactQuery, org)
 		view, err := scanOrganizationImpact(tx.QueryRow(ctx, organizationImpactQuery, org))
-		if err != nil || view != (organizationImpact{OrganizationID: org, Projects: 1, Members: 5, Owners: 1, RunCount: 100000, Reports: reportCounts{Unmanaged: 5000}}) {
+		if err != nil || view != (organizationImpact{OrganizationID: org, EnabledBindings: 1, Projects: 1, Members: 5, Owners: 1, RunCount: 100000, Reports: reportCounts{Unmanaged: 5000}}) {
 			t.Fatal("unexpected organization totals", view, err)
 		}
 	})
 	t.Run("ProjectImpact", func(t *testing.T) {
 		checkPlan(t, impactQuery, org, project)
 		impact, err := scanImpact(tx.QueryRow(ctx, impactQuery, org, project))
-		if err != nil || impact.ProjectID != project || impact.RunCount != 100000 || impact.UnfinishedJobs != 0 || impact.ReservedUnits != 0 || impact.Reports != (reportCounts{Unmanaged: 5000}) {
+		if err != nil || impact.ProjectID != project || impact.EnabledBindings != 1 || impact.DisabledBindings != 0 || impact.RunCount != 100000 || impact.UnfinishedJobs != 0 || impact.ReservedUnits != 0 || impact.Reports != (reportCounts{Unmanaged: 5000}) {
 			t.Fatal("unexpected cross-project counts", impact, err)
 		}
 	})

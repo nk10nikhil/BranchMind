@@ -563,7 +563,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Read-only snapshot of project work and report retention. Requires an owner authenticated within five minutes. No confirmation or deletion is accepted. */
+        /** @description Read-only snapshot of project work and report retention. Requires an owner authenticated within five minutes. No confirmation or deletion is accepted. Includes only aggregate counts of local repository bindings. */
         get: operations["previewProjectOffboarding"];
         put?: never;
         post?: never;
@@ -580,7 +580,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Local organization counts only. Requires an owner authenticated within five minutes. No identifiers for individual members or reports. Excludes provider bindings, backups and exports. */
+        /** @description Local organization counts only. Requires an owner authenticated within five minutes. No identifiers for individual members or reports. Excludes backups and exports. Includes only aggregate counts of local repository bindings. */
         get: operations["previewOrganizationOffboarding"];
         put?: never;
         post?: never;
@@ -865,6 +865,10 @@ export interface components {
             unfinishedJobs: number;
             reservedUnits: number;
             reports: components["schemas"]["Retention"];
+            /** @description Local repository bindings only. No live provider verification. */
+            enabledBindings: number;
+            /** @description Local repository bindings only. No live provider verification. */
+            disabledBindings: number;
         };
         OrganizationImpact: {
             /** Format: uuid */
@@ -877,6 +881,10 @@ export interface components {
             unfinishedJobs: number;
             reservedUnits: number;
             reports: components["schemas"]["Retention"];
+            /** @description Local repository bindings only. No live provider verification. */
+            enabledBindings: number;
+            /** @description Local repository bindings only. No live provider verification. */
+            disabledBindings: number;
         };
         ReportHold: {
             /** Format: uuid */

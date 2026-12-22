@@ -8,13 +8,15 @@ import (
 )
 
 type offboardingImpact struct {
-	ProjectID      string       `json:"projectId"`
-	ProjectVersion int          `json:"projectVersion"`
-	PolicyVersions int64        `json:"policyVersions"`
-	RunCount       int64        `json:"runCount"`
-	UnfinishedJobs int64        `json:"unfinishedJobs"`
-	ReservedUnits  int64        `json:"reservedUnits"`
-	Reports        reportCounts `json:"reports"`
+	ProjectID        string       `json:"projectId"`
+	ProjectVersion   int          `json:"projectVersion"`
+	PolicyVersions   int64        `json:"policyVersions"`
+	RunCount         int64        `json:"runCount"`
+	UnfinishedJobs   int64        `json:"unfinishedJobs"`
+	ReservedUnits    int64        `json:"reservedUnits"`
+	EnabledBindings  int64        `json:"enabledBindings"`
+	DisabledBindings int64        `json:"disabledBindings"`
+	Reports          reportCounts `json:"reports"`
 }
 
 type reportCounts struct {
@@ -42,27 +44,32 @@ const impactJoins = ` LEFT JOIN jobs j ON (j.org_id,j.run_id)=(r.org_id,r.id) AN
  LEFT JOIN reports e ON (e.org_id,e.run_id)=(r.org_id,r.id)
  LEFT JOIN deletion_tasks t ON (t.org_id,t.run_id)=(e.org_id,e.run_id)
 `
-const impactQuery = `SELECT p.id,p.version,
+const impactQuery = `SELECT work.*,b.enabled_count,b.disabled_count FROM (
+ SELECT p.id,p.version,
  (SELECT count(*) FROM policy_versions v WHERE (v.org_id,v.project_id)=(p.org_id,p.id)),
 ` + impactCounts + ` FROM projects p
  LEFT JOIN runs r ON (r.org_id,r.project_id)=(p.org_id,p.id)
-` + impactJoins + ` WHERE p.org_id=$1 AND p.id=$2 GROUP BY p.org_id,p.id`
+` + impactJoins + ` WHERE p.org_id=$1 AND p.id=$2 GROUP BY p.org_id,p.id
+ ) work CROSS JOIN binding_inventory($1,$2) b`
 
 type organizationImpact struct {
-	OrganizationID string       `json:"organizationId"`
-	Projects       int64        `json:"projects"`
-	Members        int64        `json:"members"`
-	Owners         int64        `json:"owners"`
-	Invitations    int64        `json:"invitations"`
-	RunCount       int64        `json:"runCount"`
-	UnfinishedJobs int64        `json:"unfinishedJobs"`
-	ReservedUnits  int64        `json:"reservedUnits"`
-	Reports        reportCounts `json:"reports"`
+	OrganizationID   string       `json:"organizationId"`
+	Projects         int64        `json:"projects"`
+	Members          int64        `json:"members"`
+	Owners           int64        `json:"owners"`
+	Invitations      int64        `json:"invitations"`
+	RunCount         int64        `json:"runCount"`
+	UnfinishedJobs   int64        `json:"unfinishedJobs"`
+	ReservedUnits    int64        `json:"reservedUnits"`
+	EnabledBindings  int64        `json:"enabledBindings"`
+	DisabledBindings int64        `json:"disabledBindings"`
+	Reports          reportCounts `json:"reports"`
 }
 
 // Aggregate each one-to-many relationship separately. Never return member
 // names, invitation recipients, report identifiers or repository settings.
-const organizationImpactQuery = `SELECT o.id,
+const organizationImpactQuery = `SELECT work.*,b.enabled_count,b.disabled_count FROM (
+ SELECT o.id,
  (SELECT count(*) FROM projects p WHERE p.org_id=o.id),
  m.members,m.owners,
  (SELECT count(*) FROM invitations i WHERE i.org_id=o.id
@@ -73,7 +80,8 @@ const organizationImpactQuery = `SELECT o.id,
    FROM member_directory WHERE org_id=o.id) m
  LEFT JOIN runs r ON r.org_id=o.id
 ` + impactJoins + `
- WHERE o.id=$1 GROUP BY o.id,m.members,m.owners`
+ WHERE o.id=$1 GROUP BY o.id,m.members,m.owners
+ ) work CROSS JOIN binding_inventory($1,NULL) b`
 
 func authorizePreview(ctx context.Context, s scope, r *http.Request) error {
 	if s.role != "owner" {
@@ -100,7 +108,8 @@ func scanOrganizationImpact(row pgx.Row) (organizationImpact, error) {
 	c := &result.Reports
 	err := row.Scan(&result.OrganizationID, &result.Projects, &result.Members, &result.Owners, &result.Invitations,
 		&result.RunCount, &result.UnfinishedJobs, &result.ReservedUnits,
-		&c.Active, &c.Expired, &c.Deleted, &c.Quarantined, &c.Unmanaged, &c.Held)
+		&c.Active, &c.Expired, &c.Deleted, &c.Quarantined, &c.Unmanaged, &c.Held,
+		&result.EnabledBindings, &result.DisabledBindings)
 	return result, err
 }
 
@@ -116,6 +125,7 @@ func scanImpact(row pgx.Row) (offboardingImpact, error) {
 	c := &result.Reports
 	err := row.Scan(&result.ProjectID, &result.ProjectVersion, &result.PolicyVersions,
 		&result.RunCount, &result.UnfinishedJobs, &result.ReservedUnits,
-		&c.Active, &c.Expired, &c.Deleted, &c.Quarantined, &c.Unmanaged, &c.Held)
+		&c.Active, &c.Expired, &c.Deleted, &c.Quarantined, &c.Unmanaged, &c.Held,
+		&result.EnabledBindings, &result.DisabledBindings)
 	return result, err
 }
