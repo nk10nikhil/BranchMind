@@ -63,3 +63,11 @@ A later run extended `make profile` to both preview scopes. Organization invento
 ## Owner previews including repository settings
 
 On 2026-12-22 with 16ed837, PostgreSQL 18.7 and the same synthetic dataset, `make profile` measured 84.111 ms for the organization and 83.889 ms for its project. Each included 100,000 runs, 5,000 unmanaged reports and one enabled binding. The new aggregate executed once per statement, taking 1.287 ms and 0.415 ms respectively. These single EXPLAIN ANALYZE samples include database role checks. They exclude HTTP, network latency and provider calls.
+
+## Linux process memory during the two-pair soak
+
+With b888220 on 2026-12-22, `make soak` completed 1,314 scripted inversions in 121,320 ms with zero observed errors. Latency was 169 ms at p50, 216 ms at p95 and 266 ms at p99. A clean build and browser tests shared this workstation. The [raw run](benchmarks/soak-tree.json) records 27 samples after closing contexts, starting at the first batch and repeating every 25 batches.
+
+Each sample included seven processes. Total sampled resident memory went from 517,744 KiB to 668,952 KiB and anonymous resident memory went from 173,980 KiB to 323,232 KiB. Node alone reported a 306,296 KiB peak. Six short-lived children exited during collection and were excluded from those samples. Summed RSS can double-count shared pages. Between-batch readings miss active renderers and do not establish an upper bound. Investigate whether retained memory levels off over a longer run before proposing fleet limits.
+
+The earlier 78-comparison load sample remains historical. On 9d55a75 the host reported 4,859 MiB at the 20-pair check, below the 5,824 MiB guard. One and five pairs completed 3 and 15 comparisons respectively with no errors. The release rehearsal stopped at that gate.
