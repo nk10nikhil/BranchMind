@@ -224,6 +224,7 @@ type publication struct {
 	origin, project string
 	prior           intent
 	reconcileOnly   bool
+	expiredFixture  func(context.Context, string) (bool, error)
 	record          func(context.Context, intent) error
 }
 
@@ -259,39 +260,18 @@ func (client *Client) dispatch(ctx context.Context, d Delivery, resolver Resolve
 	if err != nil {
 		return err
 	}
-	// Reconcile an ambiguous prior write before creating another Check.
-	var list struct {
-		Total *int            `json:"total_count"`
-		Items []providerCheck `json:"check_runs"`
-	}
-	if err = c.call(ctx, "GET", path+"/commits/"+d.Head+"/check-runs?check_name=BranchMind&filter=all&per_page=100&app_id="+strconv.FormatInt(c.appID, 10), nil, &list); err != nil {
+	existing, err := c.lookup(ctx, path, d)
+	if err != nil {
 		return err
 	}
-	if list.Total == nil || list.Items == nil || *list.Total != len(list.Items) || *list.Total > 100 {
+	id := existing.ID
+	if existing.Status == "completed" && expected(id, existing.Conclusion, existing.Details) != pub.prior {
 		return ErrProvider
-	}
-	var id int64
-	completed := false
-	for _, v := range list.Items {
-		if !v.belongs(c.appID, d.Head) || (v.Status != "completed" && v.Status != "queued" && v.Status != "in_progress") {
-			return ErrProvider
-		}
-		if v.External != d.ID {
-			continue
-		}
-		if id != 0 {
-			return ErrProvider
-		}
-		id = v.ID
-		completed = v.Status == "completed"
-		if completed && expected(id, v.Conclusion, v.Details) != pub.prior {
-			return ErrProvider
-		}
 	}
 	if pub.prior.ID != 0 && pub.prior.ID != id {
 		return ErrProvider
 	}
-	if completed {
+	if existing.Status == "completed" {
 		return pub.check(ctx)
 	}
 	// An owner can only confirm the journaled result. A pending Check must
@@ -323,6 +303,7 @@ func (client *Client) dispatch(ctx context.Context, d Delivery, resolver Resolve
 	}
 	verified := err == nil && base.matches(d, d.Base) && head.matches(d, d.Head)
 	var outcome Outcome
+	abandoned := false
 	if verified {
 		if _, _, err = c.current(ctx, d); err != nil {
 			return err
@@ -331,7 +312,21 @@ func (client *Client) dispatch(ctx context.Context, d Delivery, resolver Resolve
 			return err
 		}
 		outcome, err = compare(ctx, d, base, head)
-		if errors.Is(err, ErrDenied) {
+		if wait, ok := err.(*comparisonWait); ok && pub.expiredFixture != nil &&
+			pub.prior.ID == 0 && existing.Status == "in_progress" && existing.Conclusion == "" {
+			expired, checkErr := pub.expiredFixture(ctx, wait.run)
+			if checkErr != nil {
+				return checkErr
+			}
+			if !expired {
+				return wait
+			}
+			// Missing the job deadline is inconclusive. Suppress the run URL
+			// and reuse normal immutable publication and lease checks.
+			verified = false
+			abandoned = true
+			outcome = Outcome{}
+		} else if errors.Is(err, ErrDenied) {
 			verified = false
 			outcome = Outcome{}
 		} else if err != nil {
@@ -341,6 +336,17 @@ func (client *Client) dispatch(ctx context.Context, d Delivery, resolver Resolve
 	path, now, err := c.current(ctx, d)
 	if err != nil {
 		return err
+	}
+	if abandoned {
+		// Preview resolution can take seconds. Recheck identity and state
+		// before journaling, even with a still-current pull request.
+		latest, err := c.lookup(ctx, path, d)
+		if err != nil {
+			return err
+		}
+		if latest.ID != existing.ID || latest.Status != "in_progress" || latest.Conclusion != "" {
+			return ErrProvider
+		}
 	}
 	now.VerifiedPreviews = verified
 	result, err := d.Result(now, outcome.Verdict)
@@ -381,4 +387,32 @@ func (client *Client) dispatch(ctx context.Context, d Delivery, resolver Resolve
 		return ErrProvider
 	}
 	return nil
+}
+
+// An incomplete page or more than one matching delivery cannot authorize a write.
+func (c checkSession) lookup(ctx context.Context, path string, d Delivery) (providerCheck, error) {
+	var list struct {
+		Total *int            `json:"total_count"`
+		Items []providerCheck `json:"check_runs"`
+	}
+	if err := c.call(ctx, "GET", path+"/commits/"+d.Head+"/check-runs?check_name=BranchMind&filter=all&per_page=100&app_id="+strconv.FormatInt(c.appID, 10), nil, &list); err != nil {
+		return providerCheck{}, err
+	}
+	if list.Total == nil || list.Items == nil || *list.Total != len(list.Items) || *list.Total > 100 {
+		return providerCheck{}, ErrProvider
+	}
+	var found providerCheck
+	for _, v := range list.Items {
+		if !v.belongs(c.appID, d.Head) || (v.Status != "completed" && v.Status != "queued" && v.Status != "in_progress") {
+			return providerCheck{}, ErrProvider
+		}
+		if v.External != d.ID {
+			continue
+		}
+		if found.ID != 0 {
+			return providerCheck{}, ErrProvider
+		}
+		found = v
+	}
+	return found, nil
 }

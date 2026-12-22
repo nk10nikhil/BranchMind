@@ -68,3 +68,7 @@ The original delivery must be less than 24 hours old, dead after five attempts, 
 ### Check response identity
 
 The [Check Runs API](https://docs.github.com/en/rest/checks/runs) supplies the response structure used by the mock transport. The client validates the returned App ID and exact Check name as well as the revision and external delivery identity. Creation must acknowledge the requested in-progress status and carry no conclusion. A different App, missing delivery ID or mismatched status interrupts publication. A failed acknowledgement after PATCH is ambiguous and requires reconciliation against the journal. The provider remains synthetic throughout these tests.
+
+### Unfinished fixture comparisons
+
+The [abandoned Check drill](../github/abandoned.md) covers an expired synthetic job under a still-valid delivery lease, including lost-response recovery. It uses a test transport and requires explicit opt-in.

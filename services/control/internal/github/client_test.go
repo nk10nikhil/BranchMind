@@ -28,6 +28,8 @@ type fakeProvider struct {
 	throttle, changed, ambiguous     bool
 }
 
+func (*fakeProvider) syntheticChecks() {}
+
 func (f *fakeProvider) checkResponse(method string) map[string]any {
 	check := map[string]any{"id": 45, "app": map[string]int{"id": 71}, "name": "BranchMind", "head_sha": f.d.Head, "status": f.state, "external_id": f.d.ID, "conclusion": f.conclusion, "details_url": f.details}
 	if f.changeCheck != nil {
@@ -312,5 +314,110 @@ func TestCheckResponseIdentity(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestExpiredFixturePublicationFences(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Delivery{ID: firstID, Installation: 18, Repository: 23, Number: 4, Action: "opened", Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40)}
+	for _, scenario := range []string{"wrong ID", "already completed", "missing", "prior intent", "queued", "changed revision", "expired lease", "throttled", "policy read failed", "provider retry", "owner recovery"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := &fakeProvider{t: t, key: key, d: d, state: "in_progress", details: "https://reports.example.invalid/"}
+			c, err := NewClient(f, key, "client", 18, 23, 71)
+			if err != nil {
+				t.Fatal(err)
+			}
+			expired := false
+			pub := publication{origin: "https://reports.example.invalid", project: secondID, record: func(context.Context, intent) error { t.Fatal("unexpected intent"); return nil },
+				check: func(context.Context) error {
+					if expired && scenario == "expired lease" {
+						return ErrLost
+					}
+					return nil
+				},
+				expiredFixture: func(_ context.Context, run string) (bool, error) {
+					if run != secondID {
+						t.Fatal("wrong run")
+					}
+					expired = true
+					switch scenario {
+					case "wrong ID":
+						f.changeCheck = func(_ string, v map[string]any) { v["id"] = 81 }
+					case "already completed":
+						f.state = "completed"
+						f.conclusion = "success"
+					case "missing":
+						f.state = ""
+					case "changed revision":
+						f.changed = true
+					case "throttled":
+						f.throttle = true
+					case "policy read failed":
+						return false, ErrLost
+					default:
+						if scenario != "expired lease" {
+							t.Fatal("must not invoke policy")
+						}
+					}
+					return true, nil
+				}}
+			wait := &comparisonWait{run: secondID}
+			var want error = ErrProvider
+			switch scenario {
+			case "prior intent":
+				pub.prior = expected(45, "failure", f.details)
+				want = wait
+			case "queued":
+				f.state = "queued"
+				want = wait
+			case "changed revision":
+				want = ErrDenied
+			case "expired lease", "policy read failed":
+				want = ErrLost
+			case "owner recovery":
+				pub.prior = expected(45, "failure", f.details)
+				pub.reconcileOnly = true
+				f.readOnly = true
+			}
+			err = c.dispatch(t.Context(), d, f, func(context.Context, Delivery, Preview, Preview) (Outcome, error) {
+				f.compares++
+				if scenario == "provider retry" {
+					return Outcome{}, &Retry{After: time.Minute}
+				}
+				return Outcome{}, wait
+			}, pub)
+			var retry *Retry
+			if scenario == "throttled" || scenario == "provider retry" {
+				if !errors.As(err, &retry) {
+					t.Fatal("lost throttle", err)
+				}
+			} else if !errors.Is(err, want) {
+				t.Fatal("unexpected result", err)
+			}
+			if f.posts != 0 || f.patches != 0 || f.readOnly && f.compares != 0 {
+				t.Fatal("unexpected publication or owner side effect")
+			}
+		})
+	}
+}
+
+func TestExpiredFixtureTransport(t *testing.T) {
+	t.Setenv("BM_ENV", "local")
+	client := Client{transport: &fakeProvider{}}
+	if !client.syntheticChecksOnly() {
+		t.Fatal("mock transport denied")
+	}
+	// Same inert transport, with its opt-in deliberately hidden.
+	client.transport = struct{ http.RoundTripper }{client.transport}
+	if client.syntheticChecksOnly() {
+		t.Fatal("unmarked transport accepted")
+	}
+	t.Setenv("BM_ENV", "production")
+	client.transport = &fakeProvider{}
+	if client.syntheticChecksOnly() {
+		t.Fatal("nonlocal fixture policy enabled")
 	}
 }

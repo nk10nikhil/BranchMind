@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"errors"
+	"os"
 	"regexp"
 	"time"
 
@@ -17,13 +18,27 @@ type Route struct {
 	Previews     Deployments
 	ReportOrigin string
 	Compare      Compare
+	// CloseExpiredFixture permits a single action-required outcome for
+	// an unfinished synthetic job past its deadline. Off by default.
+	CloseExpiredFixture bool
 }
 type Routes func(Work) (Route, error)
+
+// The expiration policy is deliberately unavailable to real network transports.
+// Only the test transport in this package implements the private marker.
+func (c *Client) syntheticChecksOnly() bool {
+	_, ok := c.transport.(interface{ syntheticChecks() })
+	return ok && os.Getenv("BM_ENV") == "local"
+}
 
 // active reads database time and the original receipt, never a cached lease.
 func (b Batch) active(ctx context.Context, w Work) error {
 	var enabled, active bool
-	err := b.Pool.QueryRow(ctx, `SELECT b.enabled AND (
+	err := b.Pool.QueryRow(ctx, `SELECT b.enabled AND NOT EXISTS (
+    SELECT FROM github_comparisons c JOIN runs r ON (r.org_id,r.id)=(c.org_id,c.run_id)
+    WHERE (c.org_id,c.delivery_id)=(g.org_id,g.delivery_id)
+      AND c.service_owned AND b.service_actor IS DISTINCT FROM r.actor_id
+   ) AND (
     g.reconcile_requested_at IS NULL OR EXISTS (
       SELECT FROM github_comparisons c JOIN runs r ON (r.org_id,r.project_id,r.id)=(c.org_id,c.project_id,c.run_id)
       WHERE (c.org_id,c.project_id,c.delivery_id)=(g.org_id,w.project_id,g.delivery_id)
@@ -64,6 +79,9 @@ func (b Batch) DispatchOne(ctx context.Context, resolve Routes) error {
 		p := route.Previews.Policy
 		if route.Client == nil || (!w.ReconcileOnly && (route.Compare == nil || route.Previews.Fetch == nil)) || !site.MatchString(route.ReportOrigin) || len(route.ReportOrigin) > 261 ||
 			w.Org != p.Org || w.Project != p.Project || !p.allows(w.Delivery) {
+			return ErrDenied
+		}
+		if route.CloseExpiredFixture && !route.Client.syntheticChecksOnly() {
 			return ErrDenied
 		}
 		check := func(ctx context.Context) error {
@@ -117,8 +135,14 @@ func (b Batch) DispatchOne(ctx context.Context, resolve Routes) error {
 		if err != nil {
 			return err
 		}
-		return route.Client.dispatch(ctx, w.Delivery, route.Previews, compare, publication{check: check, origin: route.ReportOrigin, project: w.Project, prior: prior, reconcileOnly: w.ReconcileOnly,
+		pub := publication{check: check, origin: route.ReportOrigin, project: w.Project, prior: prior, reconcileOnly: w.ReconcileOnly,
 			record: func(ctx context.Context, i intent) error { _, err := b.publication(ctx, w, &i); return err },
-		})
+		}
+		if route.CloseExpiredFixture && !w.ReconcileOnly {
+			pub.expiredFixture = func(ctx context.Context, run string) (bool, error) {
+				return b.expiredFixture(ctx, w, run)
+			}
+		}
+		return route.Client.dispatch(ctx, w.Delivery, route.Previews, compare, pub)
 	})
 }

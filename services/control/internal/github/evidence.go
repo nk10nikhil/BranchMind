@@ -78,3 +78,22 @@ func (b Batch) evidence(ctx context.Context, w Work, a, h Preview) (Outcome, err
 	}
 	return Outcome{}, ErrDenied
 }
+
+// Use database time and the fixture's original actor, never an observation
+// count or a worker timeout. An unrelated manual run must remain untouched.
+func (b Batch) expiredFixture(ctx context.Context, w Work, run string) (bool, error) {
+	var expired bool
+	err := b.Pool.QueryRow(ctx, `SELECT EXISTS (
+   SELECT FROM github_outbox g JOIN github_comparisons c USING(org_id,delivery_id)
+   JOIN webhook_receipts w USING(org_id,project_id,delivery_id)
+   JOIN repository_bindings b USING(org_id,project_id,installation_id,repository_id)
+   JOIN runs r ON (r.org_id,r.project_id,r.id)=(c.org_id,c.project_id,c.run_id)
+   JOIN jobs j ON (j.org_id,j.run_id)=(r.org_id,r.id)
+   WHERE (g.org_id,g.delivery_id,g.claim_id,c.run_id)=($1,$2,$3,$4)
+     AND g.state='pending' AND g.reconcile_requested_at IS NULL
+     AND g.lease_until>statement_timestamp() AND g.deadline>statement_timestamp()
+     AND c.service_owned AND b.enabled AND b.service_actor=r.actor_id
+     AND NOT j.done AND j.deadline<=statement_timestamp()
+ )`, w.Org, w.ID, w.Claim, run).Scan(&expired)
+	return expired, err
+}

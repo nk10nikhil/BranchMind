@@ -102,7 +102,7 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, scenario := range []string{"complete", "passed", "missing", "rejected", "unknown", "forged", "expired", "different", "interrupted", "waiting", "patch lost", "recheck", "unresolved", "actor removed", "revoked"} {
+	for i, scenario := range []string{"complete", "passed", "missing", "rejected", "unknown", "forged", "expired", "different", "interrupted", "waiting", "patch lost", "recheck", "unresolved", "actor removed", "abandoned", "revoked"} {
 		t.Run(scenario, func(t *testing.T) {
 			d := Delivery{ID: fmt.Sprintf("acbd30c9-5649-466c-a529-%012d", i), Installation: 18, Repository: 23, Action: "opened", Number: 4, Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40)}
 			if _, err := admin.Exec(ctx, `INSERT INTO webhook_receipts(org_id,project_id,delivery_id,installation_id,repository_id,payload_digest) VALUES ($1,$2,$3,18,23,sha256($4))`, org, project, d.ID, []byte(d.ID)); err != nil {
@@ -127,7 +127,8 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 			var claimed Work
 			runID := fmt.Sprintf("22326478-3ada-4f61-83de-%012d", i)
 			recheck := scenario == "recheck" || scenario == "unresolved" || scenario == "actor removed"
-			if recheck {
+			abandoned := scenario == "abandoned"
+			if recheck || abandoned {
 				requireSQL(t, admin, "UPDATE repository_bindings SET service_actor=(SELECT id FROM users WHERE name='dispatch-service') WHERE installation_id=18")
 				defer requireSQL(t, admin, "UPDATE repository_bindings SET service_actor=NULL WHERE installation_id=18")
 				p = deployments(t, org, project, func(a *Attestation) { a.Digest = "sha256:" + a.Revision + strings.Repeat("0", 24) })
@@ -138,7 +139,7 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 			}
 			complete := func() string {
 				job := "INSERT INTO jobs(org_id,run_id,deadline,fence,done) VALUES($1,$2,now()+interval '60 seconds',1,true)"
-				if recheck {
+				if recheck || scenario == "waiting" {
 					job = "UPDATE jobs SET fence=1,done=true WHERE org_id=$1 AND run_id=$2"
 				}
 				for _, statement := range []string{
@@ -184,11 +185,14 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 				if scenario == "unknown" {
 					return Outcome{Verdict: "pass", Run: firstID}, nil
 				}
-				if recheck {
+				if recheck || abandoned {
 					// Use the real admission function so recovery is bound to
 					// the original service actor, independent of later rotation.
 					if err := pool.QueryRow(ctx, queueFixture, org, project, d.ID, claimed.Claim, d.Installation, d.Repository, d.Number, a.Deployment, b.Deployment, a.Digest, b.Digest).Scan(&runID); err != nil {
 						t.Fatal(err)
+					}
+					if abandoned {
+						return Outcome{}, &Retry{After: 5 * time.Second}
 					}
 					f.details = "https://reports.example.invalid/?project=" + project + "&run=" + runID
 					return Outcome{Verdict: complete(), Run: runID}, nil
@@ -229,14 +233,62 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 				}
 				return Outcome{Verdict: verdict, Run: runID}, nil
 			}
+			closeExpired := abandoned
 			route := func(w Work) (Route, error) {
 				if w.ID != d.ID || w.Org != org || w.Project != project {
 					t.Fatal("unexpected binding")
 				}
 				claimed = w
-				return Route{Client: c, Previews: p, ReportOrigin: "https://reports.example.invalid", Compare: compare}, nil
+				return Route{Client: c, Previews: p, ReportOrigin: "https://reports.example.invalid", Compare: compare, CloseExpiredFixture: closeExpired}, nil
 			}
 			err = batch.DispatchOne(ctx, route)
+			if abandoned {
+				var retry *Retry
+				if !errors.As(err, &retry) || f.posts != 1 || f.patches != 0 {
+					t.Fatal("expected one active Check", err)
+				}
+				poll := func() error {
+					requireSQL(t, admin, "UPDATE github_outbox SET available_at=now() WHERE org_id=$1 AND delivery_id=$2 AND state='pending'", org, d.ID)
+					return batch.DispatchOne(ctx, route)
+				}
+				var wait *comparisonWait
+				if err = poll(); !errors.As(err, &wait) || f.patches != 0 {
+					t.Fatal("closed live job", err)
+				}
+				requireSQL(t, admin, "UPDATE jobs SET deadline=now()-interval '1 minute' WHERE org_id=$1 AND run_id=$2", org, runID)
+				closeExpired = false
+				if err = poll(); !errors.As(err, &wait) || f.patches != 0 {
+					t.Fatal("closed without opt-in", err)
+				}
+				closeExpired = true
+				f.losePatch = true
+				if err = poll(); !errors.Is(err, ErrProvider) || f.patches != 1 {
+					t.Fatal("ambiguous publication not detected", err)
+				}
+				err = poll()
+				if err != nil || f.conclusion != "action_required" || f.posts != 1 || f.compares != 1 || f.patches != 1 {
+					t.Fatal("abandoned Check did not close exactly once", err)
+				}
+				var settled bool
+				if err = admin.QueryRow(ctx, `SELECT g.state='sent' AND g.claim_id IS NULL AND p.check_id=45
+  AND p.conclusion='action_required' AND p.details_digest=sha256($3)
+  FROM github_outbox g JOIN check_publications p USING(org_id,delivery_id)
+  WHERE g.org_id=$1 AND g.delivery_id=$2`, org, d.ID, []byte(f.details)).Scan(&settled); err != nil || !settled {
+					t.Fatal("missing immutable outcome", err)
+				}
+				if err = batch.CancelOrphan(ctx); err != nil {
+					t.Fatal("abandoned job cancellation", err)
+				}
+				if err = batch.CancelOrphan(ctx); !errors.Is(err, pgx.ErrNoRows) {
+					t.Fatal("second cancellation", err)
+				}
+				if err = admin.QueryRow(ctx, `SELECT r.status='cancelled' AND j.done AND u.settled_at IS NOT NULL
+  FROM jobs j JOIN usage_reservations u USING(org_id,run_id) JOIN runs r ON r.org_id=j.org_id AND r.id=j.run_id
+  WHERE j.org_id=$1 AND j.run_id=$2`, org, runID).Scan(&settled); err != nil || !settled {
+					t.Fatal("job did not settle", err)
+				}
+				return
+			}
 			if f.losePatch {
 				if !errors.Is(err, ErrProvider) || f.patches != 1 {
 					t.Fatal("expected lost PATCH response", err)
@@ -348,6 +400,14 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 					if err := admin.QueryRow(ctx, "SELECT attempts FROM github_outbox WHERE org_id=$1 AND delivery_id=$2 AND state='pending' AND deadline=$3 AND available_at<=deadline AND claim_id IS NULL", org, d.ID, deadline).Scan(&spent); err != nil || spent != 1 {
 						t.Fatal("only the initial provider failure should be charged", spent, err)
 					}
+					// An old manual binding never authorizes fixture termination.
+					closeExpired = true
+					requireSQL(t, admin, "INSERT INTO jobs(org_id,run_id,deadline) VALUES($1,$2,now()-interval '1 minute')", org, runID)
+					var waiting *comparisonWait
+					if err = retry(); !errors.As(err, &waiting) || f.patches != 0 {
+						t.Fatal("closed manual comparison", err)
+					}
+					requireSQL(t, admin, "UPDATE jobs SET deadline=now()+interval '60 seconds' WHERE org_id=$1 AND run_id=$2", org, runID)
 					complete()
 				}
 				err = retry()
