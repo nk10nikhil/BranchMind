@@ -21,7 +21,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -31,9 +30,7 @@ type API struct {
 	db         *pgxpool.Pool
 	origin     string
 	mux        *http.ServeMux
-	limitMu    sync.Mutex
-	reset      time.Time
-	requests   int
+	limits     limits
 }
 type problem struct {
 	status       int
@@ -172,16 +169,6 @@ func New(db *pgxpool.Pool, origin string, revisions Environments) (*API, error) 
 	a.handle("GET /v1/organizations/{id}/retention", "admin", 200, retention)
 	return a, nil
 }
-func (a *API) allow() bool {
-	a.limitMu.Lock()
-	defer a.limitMu.Unlock()
-	if time.Now().After(a.reset) {
-		a.reset = time.Now().Add(time.Minute)
-		a.requests = 0
-	}
-	a.requests++
-	return a.requests <= 600
-}
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Request-ID", token()[:20])
 	w.Header().Set("Cache-Control", "no-store")
@@ -201,7 +188,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Organization-ID, X-BranchMind, Idempotency-Key, Last-Event-ID")
 	}
-	if !a.allow() {
+	if !a.limits.inbound(r) {
 		fail(w, throttle)
 		return
 	}
@@ -274,6 +261,13 @@ func (a *API) handle(path, permission string, status int, h handler) {
 				if _, err = tx.Exec(ctx, "SELECT set_config('bm.org',$1,true)", s.org); err != nil {
 					return err
 				}
+			}
+			tenant := ""
+			if permission != "" {
+				tenant = s.org
+			}
+			if !a.limits.authenticated(s.actor, tenant, path) {
+				return throttle
 			}
 			if id := r.PathValue("id"); id != "" && !uuid.MatchString(id) {
 				return invalid

@@ -102,6 +102,17 @@ func TestCheckReconciliation(t *testing.T) {
 	exec("UPDATE webhook_receipts SET received_at=now() WHERE delivery_id=$1", id)
 	exec("UPDATE github_comparisons SET service_owned=false WHERE delivery_id=$1", id)
 	check(t, request(owner), 404)
+	// Ten checks across multiple owner sessions share an operation limit.
+	check(t, request(owner), 404)
+	check(t, request(sign("alice", org)), 404)
+	check(t, request(owner), 429)
+	// A fresh API process must still enforce durable eligibility and deduplication.
+	app, err = New(db, origin, revisions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner.api = app
+	check(t, request(owner), 404)
 	exec("UPDATE github_comparisons SET service_owned=true WHERE delivery_id=$1", id)
 	// Independent sessions contend for one observation and one audit record.
 	responses := make(chan *httptest.ResponseRecorder, 6)

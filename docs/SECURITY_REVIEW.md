@@ -18,3 +18,9 @@ Chromium launched with its sandbox enabled. On Linux, smoke tests check that ren
 | Operations | Private metrics, interrupted worker recovery, one settlement, database upgrade and restore | No remote alert delivery, cloud recovery, compromised host cleanup or real traffic rollback. |
 
 **Release decision** remains blocked. The [test record](TEST_REPORT.md) covers synthetic control checks only. Keep the local API, worker and proof assets off public networks.
+
+### Loopback request limits
+
+The local API keeps a fixed one-minute window per process. It allows 600 requests including preflights, 300 authenticated requests per account and 480 scoped requests per organization. Organization accounting starts only after membership and permission checks. Sessions share an account limit. The direct socket peer has a separate budget of 60 local login requests and 120 webhook deliveries per minute. Forwarded identity headers have no effect.
+
+Additional per-account ceilings are 10 Check recovery requests, 20 invitations, 20 removals, 20 role changes, 40 new runs, 40 retries, 40 replays and 60 report downloads per minute. These synthetic limits bound local work. A process restart resets the counters. A multi-instance deployment requires shared admission control, independent protection at ingress and capacity measurements. Keep persistent run reservations and one-time provider recovery independent of these limits.
