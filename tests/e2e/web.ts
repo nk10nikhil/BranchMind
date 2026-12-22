@@ -37,6 +37,7 @@ try {
     await page.keyboard.press("Space");
     assert.ok(await environment.isChecked());
   }
+  const execution = page.getByRole("region", { name: "Execution progress" });
   let selectedRun = "";
   let retriedRun = "";
   const events = page.locator(".details ol");
@@ -52,7 +53,13 @@ try {
     ]);
   }
   const review = page.getByRole("region", { name: "Finding review" });
-  for (const a of ["alice", "bob", "vera", "ruth", "erin"]) {
+  // Keep the two heavy workflows on separate disposable databases. Together
+  // their preflights and UI actions can fill the one-minute request budget.
+  const suite = process.argv[2] ?? "atlas";
+  if (suite !== "atlas" && suite !== "boreal") throw Error("Unknown journey");
+  for (const a of suite === "boreal"
+    ? ["bob"]
+    : ["alice", "vera", "ruth", "erin"]) {
     await page.getByLabel("Test identity").selectOption(a);
     await click("Open workspace →");
     await page
@@ -150,10 +157,19 @@ try {
         0,
       );
       assert.equal(await page.getByText("+ New comparison").count(), 0);
+      const calls: string[] = [];
+      await page.route("**/v1/runs/*/progress", async (route) => {
+        calls.push(route.request().url());
+        await route.continue();
+      });
       await click(selectedRun);
       await page
         .getByText("completed · blocking · 90s limit", { exact: true })
         .waitFor();
+      await completeTimeline();
+      assert.equal(await execution.count(), 0);
+      assert.deepEqual(calls, []);
+      await page.unroute("**/v1/runs/*/progress");
       assert.equal(await page.getByText("Download replay").count(), 0);
       assert.equal(await review.count(), 0);
       assert.equal(await page.getByText("Retry run").count(), 0);
@@ -363,6 +379,7 @@ try {
         await route.fulfill({ response });
       });
       if (a === "bob") {
+        await page.getByLabel("Theme").selectOption("light");
         await page.setViewportSize({ width: 360, height: 800 });
         const delayed = Promise.withResolvers<void>();
         await page.route(
@@ -675,9 +692,85 @@ try {
         const clean = await fixed.json();
         assert.match(clean.configDigest, /^[0-9a-f]{64}$/);
         assert.notEqual(clean.configDigest, receipt.configDigest);
+        await execution
+          .getByText(/1 active worker · .*s elapsed · .*s remaining/)
+          .waitFor({ timeout: 12000 });
+        await execution
+          .getByText(/states · .* transitions/)
+          .waitFor({ timeout: 12000 });
+        await click("Show execution graph");
         await page
           .getByText("completed · pass · 90s limit", { exact: true })
           .waitFor({ timeout: 90000 });
+        await execution
+          .getByText(/completed · Attempt .* · 0 active workers/)
+          .waitFor();
+        await execution
+          .getByText("43 states · 168 transitions · 0 pruned")
+          .waitFor();
+        const root = execution.getByRole("button", {
+          name: "State 0, start, matched",
+        });
+        await root.focus();
+        await page.keyboard.press("ArrowDown");
+        await execution
+          .getByText(/State 0 → State 1 · fill/)
+          .waitFor({ timeout: 5000 });
+        await page.keyboard.press("End");
+        await execution.getByText(/→ State 42 ·/).waitFor();
+        await page.keyboard.press("Home");
+        assert.equal(await root.getAttribute("aria-pressed"), "true");
+        await click("Search states");
+        const table = execution.getByRole("table");
+        assert.equal(await table.locator("tbody tr").count(), 10);
+        await click("Next states");
+        await execution.getByText("11–20 of 43").waitFor();
+        const filter = execution.getByLabel("Filter states");
+        await filter.fill("none");
+        await execution.getByText("No matching states.").waitFor();
+        await filter.fill("release");
+        await table.getByText("release").first().waitFor();
+        await filter.fill("42");
+        assert.equal(await table.locator("tbody tr").count(), 1);
+        await click("Inspect state 42");
+        await execution.getByText(/→ State 42 ·/).waitFor();
+        for (const width of [360, 1280]) {
+          await page.setViewportSize({ width, height: 900 });
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          );
+          await page.waitForFunction(
+            () => {
+              const region = document.querySelector(".graph-viewport");
+              const selected = region
+                ?.querySelector('button[aria-pressed="true"]')
+                ?.getBoundingClientRect();
+              if (!region || !selected) return false;
+              const bounds = region.getBoundingClientRect();
+              return (
+                selected.left >= bounds.left &&
+                selected.right <= bounds.right &&
+                selected.top >= bounds.top &&
+                selected.bottom <= bounds.bottom
+              );
+            },
+            undefined,
+            { timeout: 3000 },
+          );
+          await execution.screenshot({
+            path: `.branchmind/screens/graph-${width}-light.png`,
+          });
+          const audit = await new AxeBuilder({ page })
+            .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+            .analyze();
+          assert.deepEqual(
+            audit.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+            [],
+          );
+        }
+        await click("Hide execution graph");
         await page
           .locator("tr.chosen")
           .getByText(/pass · finite selection/)
@@ -735,7 +828,21 @@ try {
           metadata.includes(baseSha) && metadata.includes(builds.fixedSha),
         );
         await standalone.close();
+        // A malformed tree must never reach the layout algorithm.
+        await page.route(
+          "**/v1/runs/*/progress",
+          async (route) => {
+            const response = await route.fetch({ maxRedirects: 0 });
+            const body = await response.json();
+            body.snapshot.nodes[0].from = 0;
+            await route.fulfill({ response, json: body });
+          },
+          { times: 1 },
+        );
         await click(receipt.id.slice(0, 8));
+        await execution.getByText(/Execution data is inconsistent/).waitFor();
+        await click("Retry progress");
+        await execution.getByText("Show execution graph").waitFor();
         await review.getByText("bob · accepted").waitFor();
         await click("Set run limit");
         await page.getByLabel("Project limit in seconds").fill("75");
@@ -815,7 +922,9 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Two real synthetic organization runs and downloads, explicit local builds, corrected finite pass, receipts after revision changes, cancellation, linked retry, pinned replay, scoped review, delayed and truncated timelines, off-page links, competing project edits and policy revisions, project mismatch, reviewer, engineer and viewer permissions and eight dashboard layouts passed",
+    suite === "boreal"
+      ? "Boreal comparison and download, corrected finite pass, live state graph and table, delayed timeline, recovery, competing project edits and policy revisions and project mismatch passed"
+      : "Atlas comparison and download, build receipts after revision changes, cancellation, linked retry, pinned replay, scoped review, truncated timeline, off-page links, reviewer, engineer and viewer permissions and eight dashboard layouts passed",
   );
 } finally {
   await browser.close();

@@ -91,6 +91,7 @@ upgrade:
 .PHONY: journey
 journey:
 	scripts/control-cluster.sh scripts/journey.sh
+	scripts/control-cluster.sh scripts/journey.sh boreal
 	scripts/control-cluster.sh scripts/journey.sh access
 .PHONY: release-check clean
 release-check:

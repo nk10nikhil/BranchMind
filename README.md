@@ -54,11 +54,15 @@ See the [local control plane guide](docs/control/README.md) for the synthetic Go
 
 Install both sets of locked dependencies with `make bootstrap web-install`. Run `make web-check web-build`, then keep `make control` and `make web` running in separate terminals. Open [the loopback workspace](http://127.0.0.1:3000). The synthetic account selector is for a trusted local machine only.
 
-Choose Alice to open Atlas, review the project limit, start a comparison, then download the replay. Owners and admins can [set the time limit](docs/verification/policy-360-light.png) for new comparisons. Sign out and try Bob to see an independent organization. Vera can read Atlas summaries but cannot execute runs or retrieve evidence. Run `make test-web` while both processes are running to exercise these paths. The database is disposable. Local report files persist after shutdown.
+Choose Alice to open Atlas, review the project limit, start a comparison, then download the replay. Owners and admins can [set the time limit](docs/verification/policy-360-light.png) for new comparisons. Sign out and try Bob to see an independent organization. Vera can read Atlas summaries but cannot execute runs or retrieve evidence. Run `make test-web` against these services for the Atlas workflow. Use `make journey` with these ports free to exercise Atlas, Boreal and invitation workflows on separate fresh clusters. The database is disposable. Local report files persist after shutdown.
 
 ## Compare the fix
 
 In **New comparison**, [choose the local environment](docs/verification/environment-360-light.png). The bundled broken candidate demonstrates the stale response. Select **base vs. fixed** and **Finite selection** for a [clean control report](docs/verification/fixed-report-1280-light.png). This checks distinct edits and both submission methods after all responses settle. **General editing** also explores other interactions and may exhaust its budget. A run receipt records the exact inputs, limits and configuration digest.
+
+## Inspect a live run
+
+Expand **Show execution graph** to inspect the latest [paired states](docs/verification/graph-1280-light.png). Move between states with the arrow keys or use the [mobile search table](docs/verification/graph-360-light.png). The [progress API](docs/control/progress.md) reports observed counts, active leases and time remaining. Viewer accounts have summary access only.
 
 ## Work with a team
 

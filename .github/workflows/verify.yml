@@ -28,6 +28,7 @@ jobs:
         run: |
           export NEXT_TELEMETRY_DISABLED=1
           infra/local/with-postgres.sh scripts/journey.sh
+          infra/local/with-postgres.sh scripts/journey.sh boreal
           infra/local/with-postgres.sh scripts/journey.sh access
       - name: Verify mock GitHub delivery with the real local fixture worker
         run: infra/local/with-postgres.sh --github-fixture

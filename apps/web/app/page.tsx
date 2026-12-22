@@ -14,6 +14,7 @@ import { HistorySearch, historyFilters } from "./history";
 import { Inbox } from "./invitations";
 import { Members } from "./members";
 import { PolicyFields, usePolicy } from "./policy";
+import { Execution } from "./progress";
 import { ProjectEditor } from "./project-editor";
 import { Retention } from "./retention";
 import { Review } from "./review";
@@ -894,6 +895,15 @@ function Dashboard({
             status={current.status}
             header={header}
           />
+          {evidence && (
+            <Execution
+              key={`progress:${current.id}`}
+              id={current.id}
+              header={header}
+              status={current.status}
+              active={active}
+            />
+          )}
           {current.status === "completed" &&
             current.verdict === "blocking" &&
             org.role !== "viewer" && (

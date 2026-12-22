@@ -48,7 +48,7 @@ trees and reports stay in the source checkout.
    check the web application, verify the OpenAPI client and build the UI.
 4. Run `make test-control restore upgrade` serially with disposable PostgreSQL
    clusters. Verify local source provenance and run the native image input checks.
-5. Run `make journey` three times. Each repetition exercises the two-tenant workflow, API smoke path and account invitation journey. The two browser suites use independent fresh databases and services.
+5. Run `make journey` three times. Each repetition exercises the two-tenant workflow, API smoke path and account invitation journey. Atlas, Boreal and invitation suites use independent fresh databases and services. The invitation suite also verifies switching organizations in a single session.
 6. Run `make github-journey` with a real local worker and a mock provider.
 7. Run the worker interruption drill, paired browser load tiers, clean the clone's TypeScript caches
    and check the revision and Git status in both directories again.
