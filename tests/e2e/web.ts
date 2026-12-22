@@ -332,9 +332,13 @@ try {
         const replacement = "a".repeat(40);
         assert.notEqual(pair.headSha, replacement);
         await page.route(
-          "**/v1/revisions",
+          "**/v1/environments",
           async (route) => {
-            await route.fulfill({ json: { ...pair, headSha: replacement } });
+            const response = await route.fetch({ maxRedirects: 0 });
+            await route.fulfill({
+              response,
+              json: { ...(await response.json()), headSha: replacement },
+            });
           },
           { times: 1 },
         );
@@ -464,6 +468,7 @@ try {
       const [baseSha, headSha] = await page
         .locator(".environment code")
         .allTextContents();
+      assert.ok(baseSha && headSha);
       const [admission] = await Promise.all([
         page.waitForResponse(
           (r) => r.request().method() === "POST" && r.url().endsWith("/runs"),
@@ -624,6 +629,114 @@ try {
           .getByText("cancelled · incomplete · 90s limit", { exact: true })
           .waitFor();
       } else {
+        // Compare the same base with the corrected fixture using finite
+        // selection. The receipt must bind the scope and exact build IDs.
+        const advertised = await context.request.get(
+          "http://127.0.0.1:8080/v1/environments",
+          { maxRedirects: 0 },
+        );
+        assert.equal(advertised.status(), 200);
+        const builds = await advertised.json();
+        assert.equal(builds.baseSha, baseSha);
+        assert.equal(builds.headSha, headSha);
+        assert.match(builds.fixedSha, /^[a-f0-9]{40}$/);
+        assert.notEqual(builds.fixedSha, headSha);
+        await selectEnvironment();
+        const comparison = page.getByRole("dialog", { name: "New comparison" });
+        const scope = comparison.getByLabel("Exploration scope");
+        assert.equal(await scope.inputValue(), "general");
+        await scope.selectOption("selection-v1");
+        await comparison
+          .getByRole("radio", { name: "Address search · base vs. fixed" })
+          .check();
+        assert.deepEqual(
+          await comparison.locator(".environment code").allTextContents(),
+          [baseSha, builds.fixedSha],
+        );
+        await comparison.getByText(/Distinct queries only/).waitFor();
+        await page.screenshot({
+          path: ".branchmind/screens/fixed-1280-light.png",
+        });
+        const [fixed] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === "POST" && r.url().endsWith("/runs"),
+          ),
+          click("Start comparison"),
+        ]);
+        assert.equal(fixed.status(), 202);
+        assert.deepEqual(fixed.request().postDataJSON(), {
+          baseSha,
+          headSha: builds.fixedSha,
+          policyVersion: expectedVersion,
+          seed: 42,
+          budget: 90,
+          scope: "selection-v1",
+        });
+        const clean = await fixed.json();
+        assert.match(clean.configDigest, /^[0-9a-f]{64}$/);
+        assert.notEqual(clean.configDigest, receipt.configDigest);
+        await page
+          .getByText("completed · pass · 90s limit", { exact: true })
+          .waitFor({ timeout: 90000 });
+        await page
+          .locator("tr.chosen")
+          .getByText(/pass · finite selection/)
+          .waitFor();
+        await page.getByText("Builds and run receipt").click();
+        await page
+          .locator(".receipt")
+          .getByText(/Finite selection · Distinct queries only/)
+          .waitFor();
+        assert.deepEqual(
+          await page.locator(".receipt code").allTextContents(),
+          [baseSha, builds.fixedSha, clean.configDigest, clean.id],
+        );
+        assert.equal(await review.count(), 0);
+        await page.getByRole("button", { name: "Retry run" }).waitFor();
+        await page.screenshot({
+          fullPage: true,
+          path: ".branchmind/screens/fixed-receipt-1280-light.png",
+        });
+        const [fixedReport] = await Promise.all([
+          page.waitForEvent("download"),
+          click("Download report"),
+        ]);
+        const fixedFile = resolve(".branchmind/screens", "fixed.html");
+        await fixedReport.saveAs(fixedFile);
+        const standalone = await context.newPage();
+        standalone.on("pageerror", (e) => errors.push(e.message));
+        standalone.on("request", (req) => {
+          if (!req.url().startsWith("file:") && !req.url().startsWith("data:"))
+            errors.push("Unexpected network request from standalone report");
+        });
+        await standalone.goto(pathToFileURL(fixedFile).href);
+        assert.equal(
+          await standalone.locator("h1").innerText(),
+          "Finite selection passed",
+        );
+        assert.match(
+          await standalone.locator("#summary").innerText(),
+          /early submissions are excluded/,
+        );
+        assert.equal(await standalone.locator("#replay").isVisible(), false);
+        assert.equal(await standalone.locator("#export").isVisible(), false);
+        assert.equal(await standalone.locator("#edges tr").count(), 43);
+        await standalone.screenshot({
+          path: ".branchmind/screens/fixed-report-1280-light.png",
+          fullPage: true,
+        });
+        assert.equal(
+          await standalone.locator("#classification.good").innerText(),
+          "✓ Passed",
+        );
+        await standalone.locator("#details").click({ timeout: 5000 });
+        const metadata = await standalone.locator("#metadata").innerText();
+        assert.ok(
+          metadata.includes(baseSha) && metadata.includes(builds.fixedSha),
+        );
+        await standalone.close();
+        await click(receipt.id.slice(0, 8));
+        await review.getByText("bob · accepted").waitFor();
         await click("Set run limit");
         await page.getByLabel("Project limit in seconds").fill("75");
         await click("Save limit");
@@ -702,7 +815,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Two real synthetic organization runs and downloads, explicit local builds, receipts after revision changes, cancellation, linked retry, pinned replay, scoped review, delayed and truncated timelines, off-page links, competing project edits and policy revisions, project mismatch, reviewer, engineer and viewer permissions and eight dashboard layouts passed",
+    "Two real synthetic organization runs and downloads, explicit local builds, corrected finite pass, receipts after revision changes, cancellation, linked retry, pinned replay, scoped review, delayed and truncated timelines, off-page links, competing project edits and policy revisions, project mismatch, reviewer, engineer and viewer permissions and eight dashboard layouts passed",
   );
 } finally {
   await browser.close();

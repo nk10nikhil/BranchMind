@@ -172,7 +172,7 @@ code,
 .revs code {
   color: var(--blue);
 }
-.revs code:last-child {
+.revs code:not(:first-child) {
   color: var(--purple);
 }
 .filters {
@@ -510,4 +510,23 @@ dialog h2 {
 }
 .builds dd + dt {
   margin-top: 6px;
+}
+.scope {
+  margin: 12px 0 6px;
+}
+.coverage {
+  font-size: 13px;
+}
+.limits {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  align-items: end;
+  gap: 10px;
+}
+.limits label {
+  min-width: 0;
+  margin: 12px 0;
+}
+.limits input {
+  min-width: 0;
 }

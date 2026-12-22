@@ -23,7 +23,7 @@ type Workspace = {
   org: Schema["Organization"];
   name: string;
   projects: Schema["Project"][];
-  revisions: Schema["Revisions"];
+  environments: Schema["Environments"];
 };
 const dialogs = {
   commands: { title: "Commands" },
@@ -95,12 +95,12 @@ export default function Home() {
           params: { header: { "X-Organization-ID": org.id } },
         }),
       ).items;
-      const revisions = unwrap(await api.GET("/v1/revisions"));
+      const environments = unwrap(await api.GET("/v1/environments"));
       setWorkspace({
         actor,
         name,
         organizations,
-        dashboard: { actor, org, name, projects, revisions },
+        dashboard: { actor, org, name, projects, environments },
       });
     } catch (e) {
       setMessage(reason(e));
@@ -346,7 +346,7 @@ function Dashboard({
   name,
   org,
   projects: initial,
-  revisions,
+  environments,
 }: Workspace) {
   const [projects, setProjects] = useState(initial);
   const [project, setProject] = useState(
@@ -547,7 +547,7 @@ function Dashboard({
           path: { id: project.id },
         },
         body: {
-          ...selectedBuilds(data, revisions),
+          ...selectedBuilds(data, environments),
           policyVersion: policy.value.version,
           seed: Number(data.get("seed")),
           budget: Number(data.get("budget")),
@@ -589,8 +589,9 @@ function Dashboard({
     current && policy.value && current.policyVersion !== policy.value.version;
   const unavailable =
     current &&
-    (current.baseSha !== revisions.baseSha ||
-      current.headSha !== revisions.headSha);
+    (current.baseSha !== environments.baseSha ||
+      (current.headSha !== environments.headSha &&
+        current.headSha !== environments.fixedSha));
   const canRepeat = canRun && !retired && !unavailable;
   const controls = (
     <>
@@ -681,9 +682,10 @@ function Dashboard({
             </button>
           )}
           <div className="revs">
-            <code>Base {revisions.baseSha.slice(0, 8)}</code>
+            <code>Base {environments.baseSha.slice(0, 8)}</code>
             <span>→</span>
-            <code>Candidate {revisions.headSha.slice(0, 8)}</code>
+            <code>Broken {environments.headSha.slice(0, 8)}</code>
+            <code>Fixed {environments.fixedSha.slice(0, 8)}</code>
           </div>
         </div>
       </div>
@@ -780,6 +782,7 @@ function Dashboard({
                   <td>{r.status}</td>
                   <td className={r.verdict}>
                     {r.verdict === "blocking" ? "◆ Regression" : r.verdict}
+                    {r.scope === "selection-v1" && " · finite selection"}
                   </td>
                   <td>{r.seed}</td>
                   <td>{new Date(r.createdAt).toLocaleString()}</td>
@@ -830,6 +833,13 @@ function Dashboard({
                   canRun &&
                   " · Policy retired. Start a new comparison to use the current limit."}
               </p>
+              {current.scope === "selection-v1" &&
+                current.operation !== "replay" && (
+                  <p>
+                    Finite selection · Only distinct edits and settled
+                    submissions
+                  </p>
+                )}
               <p role="status">
                 {current.status} · {current.verdict} · {current.budget}s limit
               </p>
@@ -861,7 +871,9 @@ function Dashboard({
                     perform(() => verifiedDownload(current, header))
                   }
                 >
-                  Download replay
+                  {current.verdict === "blocking"
+                    ? "Download replay"
+                    : "Download report"}
                 </button>
               )}
               <button type="button" onClick={() => pick("")}>
@@ -994,33 +1006,35 @@ function Dashboard({
             )}
             {modal === "run" && policy.value && (
               <>
-                <Environment pair={revisions} />
+                <Environment builds={environments} />
                 <p>
                   Policy v{policy.value.version} allows up to{" "}
-                  {policy.value.budgetCap}s.
+                  {policy.value.budgetCap}s including queue time.
                 </p>
-                <label>
-                  Seed
-                  <input
-                    type="number"
-                    name="seed"
-                    defaultValue={42}
-                    min={0}
-                    max={2147483647}
-                    required
-                  />
-                </label>
-                <label>
-                  Maximum seconds, including queue time
-                  <input
-                    type="number"
-                    name="budget"
-                    defaultValue={Math.min(90, policy.value.budgetCap)}
-                    min={1}
-                    max={policy.value.budgetCap}
-                    required
-                  />
-                </label>
+                <div className="limits">
+                  <label>
+                    Seed
+                    <input
+                      type="number"
+                      name="seed"
+                      defaultValue={42}
+                      min={0}
+                      max={2147483647}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Maximum seconds
+                    <input
+                      type="number"
+                      name="budget"
+                      defaultValue={Math.min(90, policy.value.budgetCap)}
+                      min={1}
+                      max={policy.value.budgetCap}
+                      required
+                    />
+                  </label>
+                </div>
               </>
             )}
             {(modal === "retry" || modal === "replay") && current && (

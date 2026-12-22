@@ -49,6 +49,14 @@ function row(label: string, content: string, style = "") {
 const f = r.finding;
 const first = f?.diff.divergence ?? r.reviewDiff?.divergence ?? 0;
 const confirmed = r.classification === "confirmed";
+const replay =
+  r.stats.reason === "replayed" || r.stats.reason === "signature-changed";
+const finite = !replay && r.scope === "selection-v1";
+const scope = replay
+  ? "Saved steps only"
+  : finite
+    ? "Finite selection"
+    : "General editing";
 const expected = f?.diff.expected,
   actual = f?.diff.actual;
 let pair = f?.minimal ?? r.review;
@@ -58,24 +66,33 @@ const button = (id: string) => el<HTMLButtonElement>(id);
 const select = (id: string) => el<HTMLSelectElement>(id);
 const replayCommand = `./branchmind replay ${id} --finding 1`;
 text("project", r.project);
-text("classification", confirmed ? "◆ Confirmed regression" : r.classification);
+const passed = r.classification === "passed";
+if (!confirmed) el("classification").className = passed ? "good" : "faint";
+text(
+  "classification",
+  confirmed ? "◆ Confirmed regression" : passed ? "✓ Passed" : r.classification,
+);
 text(
   "confidence",
   confirmed
     ? `${f?.attempts.length} of 3 replays matched`
-    : `Stopped · ${r.stats.reason}`,
+    : passed
+      ? "Search complete"
+      : `Stopped · ${r.stats.reason}`,
 );
 text(
   "outcome",
   expected && actual
     ? `${actual.label} submitted instead of ${expected.label}`
-    : `Comparison ${r.classification}`,
+    : `${finite ? scope : "Comparison"} ${r.classification}`,
 );
 text(
   "summary",
   confirmed
     ? `The earlier response arrived last. The suggestions diverged at step ${first}, and both submissions returned HTTP 200.`
-    : "Inspect the explored states and remaining budget before making a merge decision.",
+    : finite
+      ? "Only distinct queries and submissions after all responses settle are in scope. Repeated edits and early submissions are excluded."
+      : "Inspect the explored states and remaining budget before making a merge decision.",
 );
 el("export").hidden = !archive;
 if (archive)
@@ -276,6 +293,9 @@ if (expected && actual)
     row("Rule", r.rule.id),
   );
 else text("assertion", "No confirmed selection difference.");
+// Clean and incomplete comparisons can have no trace. Keep run metadata
+// reachable even when the entire replay toolbar is hidden.
+if (!pair) el("copy").before(button("details"));
 el("replay").hidden = !pair;
 el("events").parentElement?.toggleAttribute("hidden", !pair);
 load();
@@ -323,7 +343,7 @@ for (const [i, g] of nodes.entries()) {
 el<HTMLButtonElement>("graph").querySelector("button")?.click();
 text(
   "limitations",
-  `Synthetic data · Shortest verified sequence found within the explored scope. ${r.stats.remaining} queued paths and ${r.stats.untested} known response schedules remain untested. Screenshots and raw body capture were off.`,
+  `Synthetic data · ${scope}. ${r.stats.remaining} queued paths and ${r.stats.untested} known response schedules remain untested. Screenshots and raw body capture were off.`,
 );
 for (const [term, value] of Object.entries({
   Run: id,
@@ -331,6 +351,9 @@ for (const [term, value] of Object.entries({
   Chromium: r.browser,
   Seed: r.seed,
   Dataset: r.dataset,
+  Scope: scope,
+  Base: r.revisions[0]?.slice(0, 40),
+  Candidate: r.revisions[1]?.slice(0, 40),
   Search: `${r.stats.searchMs} ms`,
   Total: `${r.ms} ms`,
   "Stop reason": r.stats.reason,
