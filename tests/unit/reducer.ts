@@ -53,3 +53,48 @@ test("three fresh confirmations require the same violation and stable baseline",
     "confirmed",
   );
 });
+
+test("final replay requires the baseline observed on the retained path", async () => {
+  const submit: Action = { kind: "key", key: "Enter" };
+  const delay: Action = { kind: "tick", ms: 100 };
+  function replay(steps: Action[], drift = false): Pair {
+    const trace = (id: string, changed: boolean): Frame[] =>
+      [null, ...steps].map((action) => {
+        const submitted = action === submit;
+        return {
+          action,
+          events: [],
+          state: {
+            active: submitted && changed ? "Unexpected focus" : null,
+            clock: action && steps.includes(delay) ? 100 : 0,
+            controls: [],
+            descendant: null,
+            pending: [],
+            route: "/",
+            count: submitted ? 1 : 0,
+            selection: submitted ? { id, label: id, status: 200 } : null,
+          },
+        };
+      });
+    return { base: trace("1", drift), candidate: trace("2", false) };
+  }
+  const minimal = replay([submit]);
+  for (const original of [minimal, replay([delay, submit])]) {
+    const stable = await confirm(original, async (steps) => replay(steps), 20);
+    assert.equal(stable.classification, "confirmed");
+    assert.deepEqual(stable.minimal, minimal);
+
+    // The candidate and both submitted IDs are unchanged. Only the last
+    // fresh replay of the retained path has a different baseline.
+    const recheck = stable.attempts.length + stable.reductions + 1;
+    let visits = 0;
+    const result = await confirm(
+      original,
+      async (steps) => replay(steps, ++visits === recheck),
+      20,
+    );
+    assert.equal(result.classification, "flaky");
+    assert.equal(result.attempts.length, 3);
+    assert.deepEqual(result.minimal, original);
+  }
+});

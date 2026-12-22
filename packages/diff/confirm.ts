@@ -43,10 +43,11 @@ export async function confirm(
     if (spent + steps.length > remaining) return result("incomplete");
     attempts.push(await run(steps));
   }
+  let baseline = digest(original.base);
   if (
     attempts.some(
       (p) =>
-        digest(p.base) !== digest(original.base) ||
+        digest(p.base) !== baseline ||
         compare(p).signature !== initial.signature,
     )
   )
@@ -56,9 +57,17 @@ export async function confirm(
     if (spent + trial.length + steps.length > remaining) return false;
     const candidate = await run(trial);
     reductions++;
-    return compare(candidate).signature === initial.signature;
+    if (compare(candidate).signature !== initial.signature) return false;
+    // The reduced prefix can have a different baseline from the original.
+    // Retain the baseline for the last accepted trial, never a rejected one.
+    baseline = digest(candidate.base);
+    return true;
   });
   const final = await run(reduced.steps);
-  if (compare(final).signature !== initial.signature) return result("flaky");
+  if (
+    digest(final.base) !== baseline ||
+    compare(final).signature !== initial.signature
+  )
+    return result("flaky");
   return result("confirmed", final);
 }
