@@ -55,6 +55,15 @@ SQL
 BEGIN READ ONLY;
 DO $$
 BEGIN
+ IF NOT EXISTS (SELECT FROM pg_proc p JOIN pg_roles r ON p.proowner=r.oid
+     WHERE p.oid='public.request_check_reconciliation'::regproc AND p.prosecdef
+     AND r.rolname='bm_check_recovery' AND NOT r.rolcanlogin AND NOT r.rolsuper
+     AND NOT r.rolbypassrls AND has_function_privilege('bm_api',p.oid,'EXECUTE')
+     AND NOT has_function_privilege('bm_scheduler',p.oid,'EXECUTE'))
+     OR has_column_privilege('bm_api','github_outbox','reconcile_requested_at','INSERT')
+     OR has_column_privilege('bm_scheduler','github_outbox','reconcile_requested_at','UPDATE') THEN
+   RAISE EXCEPTION 'Incorrect Check recovery owner or grants';
+ END IF;
  IF (SELECT count(*) FROM pg_views WHERE schemaname='public'
      AND viewname IN ('member_directory','editable_members')
      AND viewowner='bm_member_directory') <> 2 THEN

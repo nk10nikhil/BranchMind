@@ -162,6 +162,7 @@ func New(db *pgxpool.Pool, origin string, revisions Revisions) (*API, error) {
 	a.handle("GET /v1/invitations", "", 200, myInvitations)
 	a.handle("POST /v1/invitations/{id}/accept", "", 204, acceptInvitation)
 	a.handle("POST /v1/invitations/{id}/revoke", "admin", 204, revokeInvitation)
+	a.handle("POST /v1/integrations/github/deliveries/{id}/reconcile", "admin", 204, reconcileCheck)
 	a.handle("GET /v1/organizations/{id}/audit", "admin", 200, audit)
 	a.handle("GET /v1/organizations/{id}/retention", "admin", 200, retention)
 	return a, nil

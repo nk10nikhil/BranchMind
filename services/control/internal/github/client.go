@@ -25,9 +25,27 @@ type Client struct {
 	key                             *rsa.PrivateKey
 	issuer                          string
 	installation, repository, appID int64
-	token                           string
-	expires                         time.Time
+	read, write                     installationToken
 	revoked                         bool
+}
+
+type installationToken struct {
+	token   string
+	expires time.Time
+}
+
+// Reconciliation uses a separate least-privilege token even when an
+// unexpired write token exists for the same installation and repository.
+type checkSession struct {
+	*Client
+	readOnly bool
+}
+
+func (c checkSession) credential() *installationToken {
+	if c.readOnly {
+		return &c.read
+	}
+	return &c.write
 }
 
 func NewClient(rt http.RoundTripper, key *rsa.PrivateKey, issuer string, installation, repository, appID int64) (*Client, error) {
@@ -40,7 +58,7 @@ func (c *Client) Revoke() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.revoked = true
-	c.token = ""
+	c.read, c.write = installationToken{}, installationToken{}
 	c.key = nil
 }
 
@@ -95,15 +113,16 @@ func (c *Client) request(ctx context.Context, method, path, bearer string, body,
 	}
 	return nil
 }
-func (c *Client) access(ctx context.Context) (string, error) {
+func (c checkSession) access(ctx context.Context) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.revoked {
 		return "", ErrDenied
 	}
 	now := time.Now()
-	if c.token != "" && c.expires.After(now.Add(time.Minute)) {
-		return c.token, nil
+	cached := c.credential()
+	if cached.token != "" && cached.expires.After(now.Add(time.Minute)) {
+		return cached.token, nil
 	}
 	claims := jwt.RegisteredClaims{Issuer: c.issuer, IssuedAt: jwt.NewNumericDate(now.Add(-time.Minute)), ExpiresAt: jwt.NewNumericDate(now.Add(8 * time.Minute))}
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(c.key)
@@ -114,7 +133,11 @@ func (c *Client) access(ctx context.Context) (string, error) {
 		Token  string
 		Expiry time.Time `json:"expires_at"`
 	}
-	request := map[string]any{"repository_ids": []int64{c.repository}, "permissions": map[string]string{"checks": "write", "pull_requests": "read", "metadata": "read"}}
+	scope := "write"
+	if c.readOnly {
+		scope = "read"
+	}
+	request := map[string]any{"repository_ids": []int64{c.repository}, "permissions": map[string]string{"checks": scope, "pull_requests": "read", "metadata": "read"}}
 	err = c.request(ctx, "POST", fmt.Sprintf("/app/installations/%d/access_tokens", c.installation), signed, request, &reply)
 	if err != nil {
 		return "", err
@@ -122,11 +145,13 @@ func (c *Client) access(ctx context.Context) (string, error) {
 	if !reply.Expiry.After(now.Add(time.Minute)) || reply.Expiry.After(now.Add(61*time.Minute)) || reply.Token == "" {
 		return "", ErrDenied
 	}
-	c.token = reply.Token
-	c.expires = reply.Expiry
-	return c.token, nil
+	*cached = installationToken{token: reply.Token, expires: reply.Expiry}
+	return cached.token, nil
 }
-func (c *Client) call(ctx context.Context, method, path string, body, out any) error {
+func (c checkSession) call(ctx context.Context, method, path string, body, out any) error {
+	if c.readOnly && method != http.MethodGet {
+		return ErrDenied
+	}
 	token, err := c.access(ctx)
 	if err != nil {
 		return err
@@ -134,7 +159,9 @@ func (c *Client) call(ctx context.Context, method, path string, body, out any) e
 	err = c.request(ctx, method, path, token, body, out)
 	if errors.Is(err, ErrDenied) {
 		c.mu.Lock()
-		c.token = ""
+		if cached := c.credential(); cached.token == token {
+			*cached = installationToken{}
+		}
 		c.mu.Unlock()
 	}
 	return err
@@ -142,7 +169,7 @@ func (c *Client) call(ctx context.Context, method, path string, body, out any) e
 
 var fullName = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_.-]{1,100}$")
 
-func (c *Client) current(ctx context.Context, d Delivery) (string, Current, error) {
+func (c checkSession) current(ctx context.Context, d Delivery) (string, Current, error) {
 	if c.installation != d.Installation || c.repository != d.Repository || d.Action == "closed" {
 		return "", Current{}, ErrDenied
 	}
@@ -196,16 +223,21 @@ type publication struct {
 	check           func(context.Context) error
 	origin, project string
 	prior           intent
+	reconcileOnly   bool
 	record          func(context.Context, intent) error
 }
 
-func (c *Client) dispatch(ctx context.Context, d Delivery, resolver Resolver, compare Compare, pub publication) error {
+func (client *Client) dispatch(ctx context.Context, d Delivery, resolver Resolver, compare Compare, pub publication) error {
 	if err := pub.check(ctx); err != nil {
 		return err
 	}
 	if !sha.MatchString(d.Head) || !sha.MatchString(d.Base) || d.Number < 1 || d.ID == "" {
 		return ErrDenied
 	}
+	if pub.reconcileOnly && pub.prior.ID <= 0 {
+		return ErrProvider
+	}
+	c := checkSession{Client: client, readOnly: pub.reconcileOnly}
 	path, _, err := c.current(ctx, d)
 	if err != nil {
 		return err
@@ -251,6 +283,11 @@ func (c *Client) dispatch(ctx context.Context, d Delivery, resolver Resolver, co
 	}
 	if completed {
 		return pub.check(ctx)
+	}
+	// An owner can only confirm the journaled result. A pending Check must
+	// never restart preview resolution, comparison or publication.
+	if pub.reconcileOnly {
+		return ErrProvider
 	}
 	if id == 0 {
 		var check struct {

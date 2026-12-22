@@ -23,7 +23,13 @@ type Routes func(Work) (Route, error)
 // active reads database time and the original receipt, never a cached lease.
 func (b Batch) active(ctx context.Context, w Work) error {
 	var enabled, active bool
-	err := b.Pool.QueryRow(ctx, `SELECT b.enabled,
+	err := b.Pool.QueryRow(ctx, `SELECT b.enabled AND (
+    g.reconcile_requested_at IS NULL OR EXISTS (
+      SELECT FROM github_comparisons c JOIN runs r ON (r.org_id,r.project_id,r.id)=(c.org_id,c.project_id,c.run_id)
+      WHERE (c.org_id,c.project_id,c.delivery_id)=(g.org_id,w.project_id,g.delivery_id)
+        AND c.service_owned AND b.service_actor=r.actor_id AND r.status='completed'
+        AND (r.base_sha,r.head_sha)=(g.base_sha,g.head_sha)
+    )),
    coalesce(g.claim_id=$3 AND g.state='pending' AND g.deadline>clock_timestamp()
    AND g.lease_until>clock_timestamp(),false)
    FROM github_outbox g JOIN webhook_receipts w USING(org_id,delivery_id)
@@ -56,7 +62,7 @@ func (b Batch) DispatchOne(ctx context.Context, resolve Routes) error {
 			return err
 		}
 		p := route.Previews.Policy
-		if route.Client == nil || route.Compare == nil || route.Previews.Fetch == nil || !site.MatchString(route.ReportOrigin) || len(route.ReportOrigin) > 261 ||
+		if route.Client == nil || (!w.ReconcileOnly && (route.Compare == nil || route.Previews.Fetch == nil)) || !site.MatchString(route.ReportOrigin) || len(route.ReportOrigin) > 261 ||
 			w.Org != p.Org || w.Project != p.Project || !p.allows(w.Delivery) {
 			return ErrDenied
 		}
@@ -111,7 +117,7 @@ func (b Batch) DispatchOne(ctx context.Context, resolve Routes) error {
 		if err != nil {
 			return err
 		}
-		return route.Client.dispatch(ctx, w.Delivery, route.Previews, compare, publication{check: check, origin: route.ReportOrigin, project: w.Project, prior: prior,
+		return route.Client.dispatch(ctx, w.Delivery, route.Previews, compare, publication{check: check, origin: route.ReportOrigin, project: w.Project, prior: prior, reconcileOnly: w.ReconcileOnly,
 			record: func(ctx context.Context, i intent) error { _, err := b.publication(ctx, w, &i); return err },
 		})
 	})

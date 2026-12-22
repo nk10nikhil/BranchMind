@@ -15,6 +15,7 @@ type Work struct {
 	Org, Project, Claim string
 	Attempt             int
 	Until               time.Time
+	ReconcileOnly       bool
 }
 
 var ErrLost = errors.New("delivery lease lost")
@@ -44,8 +45,8 @@ func (b Batch) Claim(ctx context.Context) (Work, error) {
        lease_until=least(deadline,clock_timestamp()+interval '90 seconds')
        FROM next n WHERE (n.org_id,n.delivery_id)=(g.org_id,g.delivery_id)
     RETURNING g.org_id,n.project_id,g.delivery_id,g.claim_id,g.attempts,g.lease_until,
-      n.installation_id,n.repository_id,g.pr_number,g.event_action,g.base_sha,g.head_sha`).
-			Scan(&w.Org, &w.Project, &w.ID, &w.Claim, &w.Attempt, &w.Until, &w.Installation, &w.Repository, &w.Number, &w.Action, &w.Base, &w.Head)
+      n.installation_id,n.repository_id,g.pr_number,g.event_action,g.base_sha,g.head_sha,g.reconcile_requested_at IS NOT NULL`).
+			Scan(&w.Org, &w.Project, &w.ID, &w.Claim, &w.Attempt, &w.Until, &w.Installation, &w.Repository, &w.Number, &w.Action, &w.Base, &w.Head, &w.ReconcileOnly)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}

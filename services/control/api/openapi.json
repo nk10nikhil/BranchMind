@@ -1516,6 +1516,51 @@
           }
         }
       }
+    },
+    "/v1/integrations/github/deliveries/{id}/reconcile": {
+      "post": {
+        "operationId": "reconcileCheck",
+        "description": "Request one read-only Check verification for an exhausted synthetic delivery. Requires an owner session authenticated within five minutes.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/write"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "headSha"
+                ],
+                "properties": {
+                  "headSha": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{40}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Recheck queued. This does not confirm the provider result."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {

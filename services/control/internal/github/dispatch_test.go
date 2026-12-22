@@ -97,17 +97,18 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 	if _, err = admin.Exec(ctx, "INSERT INTO repository_bindings VALUES ($1,$2,18,23,true)", org, project); err != nil {
 		t.Fatal(err)
 	}
+	requireSQL(t, admin, "INSERT INTO users(name) VALUES ('dispatch-service')")
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, scenario := range []string{"complete", "passed", "missing", "rejected", "unknown", "forged", "expired", "different", "interrupted", "waiting", "patch lost", "revoked"} {
+	for i, scenario := range []string{"complete", "passed", "missing", "rejected", "unknown", "forged", "expired", "different", "interrupted", "waiting", "patch lost", "recheck", "unresolved", "actor removed", "revoked"} {
 		t.Run(scenario, func(t *testing.T) {
 			d := Delivery{ID: fmt.Sprintf("acbd30c9-5649-466c-a529-%012d", i), Installation: 18, Repository: 23, Action: "opened", Number: 4, Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40)}
 			if _, err := admin.Exec(ctx, `INSERT INTO webhook_receipts(org_id,project_id,delivery_id,installation_id,repository_id,payload_digest) VALUES ($1,$2,$3,18,23,sha256($4))`, org, project, d.ID, []byte(d.ID)); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := admin.Exec(ctx, `INSERT INTO github_outbox(org_id,delivery_id,pr_number,event_action,base_sha,head_sha) VALUES ($1,$2,4,'opened',$3,$4)`, org, d.ID, d.Base, d.Head); err != nil {
+			if _, err := admin.Exec(ctx, `INSERT INTO github_outbox(org_id,delivery_id,pr_number,event_action,base_sha,head_sha,pr_updated_at) VALUES ($1,$2,4,'opened',$3,$4,now())`, org, d.ID, d.Base, d.Head); err != nil {
 				t.Fatal(err)
 			}
 			f := &fakeProvider{t: t, key: key, d: d, details: "https://reports.example.invalid/"}
@@ -125,13 +126,23 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 			}
 			var claimed Work
 			runID := fmt.Sprintf("22326478-3ada-4f61-83de-%012d", i)
-			if scenario == "complete" || scenario == "passed" || scenario == "interrupted" || scenario == "waiting" || scenario == "patch lost" {
-				f.losePatch = scenario == "patch lost"
+			recheck := scenario == "recheck" || scenario == "unresolved" || scenario == "actor removed"
+			if recheck {
+				requireSQL(t, admin, "UPDATE repository_bindings SET service_actor=(SELECT id FROM users WHERE name='dispatch-service') WHERE installation_id=18")
+				defer requireSQL(t, admin, "UPDATE repository_bindings SET service_actor=NULL WHERE installation_id=18")
+				p = deployments(t, org, project, func(a *Attestation) { a.Digest = "sha256:" + a.Revision + strings.Repeat("0", 24) })
+			}
+			f.losePatch = scenario == "patch lost" || recheck
+			if scenario == "complete" || scenario == "passed" || scenario == "interrupted" || scenario == "waiting" || f.losePatch {
 				f.details = "https://reports.example.invalid/?project=" + project + "&run=" + runID
 			}
 			complete := func() string {
+				job := "INSERT INTO jobs(org_id,run_id,deadline,fence,done) VALUES($1,$2,now()+interval '60 seconds',1,true)"
+				if recheck {
+					job = "UPDATE jobs SET fence=1,done=true WHERE org_id=$1 AND run_id=$2"
+				}
 				for _, statement := range []string{
-					"INSERT INTO jobs(org_id,run_id,deadline,fence,done) VALUES($1,$2,now()+interval '60 seconds',1,true)",
+					job,
 					"INSERT INTO job_attempts(org_id,run_id,attempt,fence,ended_at,outcome) VALUES ($1,$2,gen_random_uuid(),1,now(),'completed')",
 					"UPDATE runs SET status='preparing' WHERE org_id=$1 AND id=$2",
 					"UPDATE runs SET status='exploring' WHERE org_id=$1 AND id=$2",
@@ -172,6 +183,15 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 				}
 				if scenario == "unknown" {
 					return Outcome{Verdict: "pass", Run: firstID}, nil
+				}
+				if recheck {
+					// Use the real admission function so recovery is bound to
+					// the original service actor, independent of later rotation.
+					if err := pool.QueryRow(ctx, queueFixture, org, project, d.ID, claimed.Claim, d.Installation, d.Repository, d.Number, a.Deployment, b.Deployment, a.Digest, b.Digest).Scan(&runID); err != nil {
+						t.Fatal(err)
+					}
+					f.details = "https://reports.example.invalid/?project=" + project + "&run=" + runID
+					return Outcome{Verdict: complete(), Run: runID}, nil
 				}
 				if _, err := admin.Exec(ctx, `INSERT INTO runs(org_id,id,project_id,actor_id,base_sha,head_sha,seed,budget,config_digest)
  SELECT $1,$2,$3,user_id,$4,$5,42,90,repeat('1',64) FROM memberships WHERE org_id=$1 AND role='owner'`,
@@ -217,7 +237,7 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 				return Route{Client: c, Previews: p, ReportOrigin: "https://reports.example.invalid", Compare: compare}, nil
 			}
 			err = batch.DispatchOne(ctx, route)
-			if scenario == "patch lost" {
+			if f.losePatch {
 				if !errors.Is(err, ErrProvider) || f.patches != 1 {
 					t.Fatal("expected lost PATCH response", err)
 				}
@@ -242,8 +262,55 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 				if !errors.Is(retry(), ErrProvider) || f.posts != 1 {
 					t.Fatal("recreated a Check on an inconclusive listing")
 				}
+				if recheck {
+					if !errors.Is(retry(), ErrProvider) {
+						t.Fatal("expected exhaustion after fifth failed attempt")
+					}
+					// Simulate the scheduling transition only. The API tests exercise
+					// owner authorization and the service-owned run requirement.
+					tag, err := admin.Exec(ctx, `UPDATE github_outbox SET state='pending', attempts=4,
+  reconcile_requested_at=now(),available_at=now(),deadline=now()+interval '90 seconds'
+  WHERE org_id=$1 AND delivery_id=$2 AND state='dead' AND attempts=5 AND claim_id IS NULL`, org, d.ID)
+					if err != nil || tag.RowsAffected() != 1 {
+						t.Fatal("expected a single dead, exhausted delivery", err)
+					}
+					f.readOnly = true
+					if scenario == "actor removed" {
+						requireSQL(t, admin, "UPDATE repository_bindings SET service_actor=NULL WHERE installation_id=18")
+					}
+					if scenario == "unresolved" {
+						f.state = "in_progress"
+					}
+				}
 				f.listing = nil
 				err = retry()
+				if recheck {
+					if !claimed.ReconcileOnly || claimed.Attempt != 5 || f.posts != 1 || f.patches != 1 || f.compares != 1 {
+						t.Fatal("unexpected recovery side effects or claim")
+					}
+					var state string
+					if e := admin.QueryRow(ctx, "SELECT state FROM github_outbox WHERE org_id=$1 AND delivery_id=$2", org, d.ID).Scan(&state); e != nil {
+						t.Fatal(e)
+					}
+					if scenario == "actor removed" {
+						if state != "superseded" || !errors.Is(err, ErrDenied) || f.tokens != 1 {
+							t.Fatal("provider accessed after service actor removal", state, err)
+						}
+						return
+					}
+					if f.tokens != 2 {
+						t.Fatal("expected scoped reauthentication")
+					}
+					if scenario == "unresolved" {
+						if state != "dead" || !errors.Is(err, ErrProvider) {
+							t.Fatal("ambiguous result must remain dead", state, err)
+						}
+						return
+					}
+					if state != "sent" {
+						t.Fatal("recovery did not settle the exact result", state)
+					}
+				}
 			}
 			if scenario == "interrupted" || scenario == "waiting" {
 				retry := func() error {
@@ -265,7 +332,7 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 				err = retry()
 			}
 			if scenario == "revoked" {
-				if err == nil || f.patches != 0 || c.token != "" || !c.revoked {
+				if err == nil || f.patches != 0 || c.write.token != "" || c.read.token != "" || !c.revoked {
 					t.Fatal("published revoked work")
 				}
 				return
@@ -273,7 +340,7 @@ func TestDispatchWithDatabaseFence(t *testing.T) {
 			if err != nil || f.posts != 1 || f.patches != 1 {
 				t.Fatal("unexpected publication", err)
 			}
-			if scenario == "patch lost" || scenario == "complete" || scenario == "interrupted" || scenario == "waiting" {
+			if f.losePatch || scenario == "complete" || scenario == "interrupted" || scenario == "waiting" {
 				if f.conclusion != "failure" || f.compares != 1 {
 					t.Fatal("lost blocking verdict")
 				}

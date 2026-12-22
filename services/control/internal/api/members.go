@@ -111,7 +111,7 @@ func requireRecentLogin(ctx context.Context, s scope, r *http.Request) error {
 		return err
 	}
 	if !fresh {
-		return problem{403, "recent_login_required", "Sign in again before managing team access."}
+		return problem{403, "recent_login_required", "Sign in again to authorize this action."}
 	}
 	if _, err = s.tx.Exec(ctx, "SELECT set_config('bm.role_session',encode($1,'hex'),true)", digest); err != nil {
 		return err

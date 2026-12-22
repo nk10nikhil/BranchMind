@@ -18,6 +18,7 @@ import (
 type fakeProvider struct {
 	listing                          any
 	losePatch                        bool
+	readOnly                         bool
 	t                                *testing.T
 	key                              *rsa.PrivateKey
 	d                                Delivery
@@ -46,10 +47,17 @@ func (f *fakeProvider) RoundTrip(r *http.Request) (*http.Response, error) {
 			IDs         []int64 `json:"repository_ids"`
 			Permissions map[string]string
 		}
-		if json.NewDecoder(r.Body).Decode(&req) != nil || len(req.IDs) != 1 || req.IDs[0] != 23 || req.Permissions["checks"] != "write" || req.Permissions["pull_requests"] != "read" || len(req.Permissions) != 3 {
+		scope := "write"
+		if f.readOnly {
+			scope = "read"
+		}
+		if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&req) != nil || len(req.IDs) != 1 || req.IDs[0] != 23 || req.Permissions["checks"] != scope || req.Permissions["metadata"] != "read" || req.Permissions["pull_requests"] != "read" || len(req.Permissions) != 3 {
 			t.Fatal("invalid installation scope")
 		}
 		return response(map[string]any{"token": "synthetic", "expires_at": time.Now().Add(time.Hour)})
+	}
+	if f.readOnly && r.Method != http.MethodGet {
+		t.Fatal("unexpected mutation during reconciliation")
 	}
 	if r.Header.Get("Authorization") != "Bearer synthetic" {
 		t.Fatal("wrong auth")
@@ -188,5 +196,71 @@ func TestAmbiguousCheckListsCannotPublish(t *testing.T) {
 		if !errors.Is(err, ErrProvider) || f.posts != 0 || f.patches != 0 || f.compares != 0 {
 			t.Errorf("case %d permitted an ambiguous listing; posts=%d", i, f.posts)
 		}
+	}
+}
+
+func TestReconcileJournaledCheck(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Delivery{ID: firstID, Installation: 18, Repository: 23, Number: 4, Action: "opened", Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40)}
+	for _, scenario := range []string{"matched", "no journal", "no check", "pending", "duplicate", "wrong ID", "wrong conclusion", "wrong details", "force push", "lost lease", "revoked"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := &fakeProvider{t: t, key: key, d: d, readOnly: true, state: "completed", conclusion: "failure", details: "https://reports.example.invalid/"}
+			c, err := NewClient(f, key, "client", 18, 23, 71)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A fresh, narrowly scoped token is required after expiry, even if
+			// the installation also has a valid write token in memory.
+			c.read = installationToken{token: "expired", expires: time.Now().Add(-time.Minute)}
+			c.write = installationToken{token: "writer", expires: time.Now().Add(time.Hour)}
+			fences := 0
+			pub := publication{reconcileOnly: true, prior: expected(45, f.conclusion, f.details), check: func(context.Context) error {
+				fences++
+				if scenario == "lost lease" && fences == 2 {
+					return ErrLost
+				}
+				return nil
+			}}
+			want, tokens := ErrProvider, 1
+			switch scenario {
+			case "matched":
+				want = nil
+			case "no journal":
+				pub.prior = intent{}
+				tokens = 0
+			case "no check":
+				f.state = ""
+			case "pending":
+				f.state = "in_progress"
+			case "duplicate":
+				v := map[string]any{"id": 45, "external_id": d.ID, "head_sha": d.Head, "status": f.state, "conclusion": f.conclusion, "details_url": f.details}
+				f.listing = map[string]any{"total_count": 2, "check_runs": []any{v, v}}
+			case "wrong ID":
+				pub.prior.ID++
+			case "wrong conclusion":
+				f.conclusion = "success"
+			case "wrong details":
+				f.details += "another-run"
+			case "force push":
+				f.d.Head = strings.Repeat("c", 40)
+				want = ErrDenied
+			case "lost lease":
+				want = ErrLost
+			case "revoked":
+				c.Revoke()
+				want, tokens = ErrDenied, 0
+			}
+			// Nil resolver, comparison and journal writer enforce read-only behavior.
+			err = c.dispatch(t.Context(), d, nil, nil, pub)
+			if !errors.Is(err, want) || f.tokens != tokens || f.posts != 0 || f.patches != 0 {
+				t.Fatalf("reconcile got %v with %d tokens, want %v with %d tokens", err, f.tokens, want, tokens)
+			}
+			if want == nil && fences != 2 {
+				t.Fatalf("expected initial and final authority checks, got %d", fences)
+			}
+		})
 	}
 }
