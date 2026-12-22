@@ -255,7 +255,7 @@ func TestBrokerRoundTrip(t *testing.T) {
 	payload := b.encode(map[string]any{"scope": s})
 	req := func() *http.Request { return b.request("/v1/exchange", pair.Base, payload) }
 	var g Grant
-	if json.Unmarshal(b.check(base, req(), 200), &g) != nil || g.Scope != s || g.Revision != l.Base ||
+	if json.Unmarshal(b.check(base, req(), 200), &g) != nil || g.Scope != s || g.Revision != l.Base || g.Exploration != "general" ||
 		g.Seed != l.Seed || g.MaxBytes != 1024 || !g.Deadline.Equal(l.Deadline) || len(g.Upload) != 43 {
 		t.Fatal("wrong manifest")
 	}

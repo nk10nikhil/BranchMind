@@ -29,7 +29,7 @@ func (b Store) enabled() bool { return b.Pool != nil && os.Getenv("BM_ENV") == "
 // Issue reserves both sides atomically, at most once per real attempt. The
 // scheduler supplies the pins. Neither deadline nor manifest comes from a guest.
 func (b Store) Issue(ctx context.Context, l scheduler.Lease, base, candidate [32]byte, maxBytes int) (Pair, error) {
-	if !b.enabled() || base == candidate || base == [32]byte{} || candidate == [32]byte{} || maxBytes < 1 || maxBytes > 1<<20 {
+	if !b.enabled() || l.Source != nil || base == candidate || base == [32]byte{} || candidate == [32]byte{} || maxBytes < 1 || maxBytes > 1<<20 {
 		return Pair{}, ErrDenied
 	}
 	a, da := mint()
@@ -51,6 +51,8 @@ func (b Store) Issue(ctx context.Context, l scheduler.Lease, base, candidate [32
     SELECT j.org_id,j.run_id,j.attempt,v.side,v.peer,$5,v.digest,least(j.deadline,clock_timestamp()+interval '30 seconds')
     FROM jobs j CROSS JOIN (VALUES ('base',$6::bytea,$7::bytea),('candidate',$8::bytea,$9::bytea)) v(side,peer,digest)
     WHERE j.org_id=$1 AND j.run_id=$2 AND j.attempt=$3 AND j.fence=$4
+      AND NOT EXISTS(SELECT FROM run_links link WHERE (link.org_id,link.run_id)=(j.org_id,j.run_id)
+        AND link.source_finding_id IS NOT NULL)
       AND j.lease_until>clock_timestamp() AND j.deadline<=clock_timestamp()+interval '10 minutes'
     ON CONFLICT DO NOTHING`, l.OrgID, l.RunID, l.Attempt, l.Fence, maxBytes, base[:], da, candidate[:], dc)
 		if err != nil {
@@ -142,7 +144,7 @@ func (b Store) consume(ctx context.Context, s Scope, peer [32]byte, token string
     FROM jobs j JOIN runs r ON (r.org_id,r.id)=(j.org_id,j.run_id)
     WHERE c.token_digest=$1 AND (j.org_id,j.run_id,j.attempt)=(c.org_id,c.run_id,c.attempt)
       AND c.expires_at>clock_timestamp() AND j.lease_until>clock_timestamp()
-    RETURNING j.deadline,r.seed,CASE WHEN c.side='base' THEN r.base_sha ELSE r.head_sha END`, hash[:], next, size, checksum).Scan(&grant.Deadline, &grant.Seed, &grant.Revision)
+    RETURNING j.deadline,r.seed,r.exploration_scope,CASE WHEN c.side='base' THEN r.base_sha ELSE r.head_sha END`, hash[:], next, size, checksum).Scan(&grant.Deadline, &grant.Seed, &grant.Exploration, &grant.Revision)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return burn()
 		}

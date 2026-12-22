@@ -21,12 +21,13 @@ type Scope struct {
 	Fence   int64  `json:"fence"`
 }
 type Grant struct {
-	Scope    Scope     `json:"scope"`
-	Revision string    `json:"revision"`
-	Seed     int       `json:"seed"`
-	Deadline time.Time `json:"deadline"`
-	MaxBytes int       `json:"maxBytes"`
-	Upload   string    `json:"upload"`
+	Scope       Scope     `json:"scope"`
+	Exploration string    `json:"exploration"`
+	Revision    string    `json:"revision"`
+	Seed        int       `json:"seed"`
+	Deadline    time.Time `json:"deadline"`
+	MaxBytes    int       `json:"maxBytes"`
+	Upload      string    `json:"upload"`
 }
 type Receipt struct {
 	Size   int    `json:"size"`

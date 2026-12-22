@@ -52,18 +52,23 @@ func setup(t *testing.T) harness {
 
 func (h harness) claim(t *testing.T) (scheduler.Lease, Scope) {
 	t.Helper()
+	return h.claimScope(t, "general")
+}
+
+func (h harness) claimScope(t *testing.T, mode string) (scheduler.Lease, Scope) {
+	t.Helper()
 	ctx := t.Context()
 	var id string
 	err := h.admin.QueryRow(ctx, `WITH r AS (
- INSERT INTO runs(org_id,project_id,actor_id,base_sha,head_sha,seed,budget,config_digest)
- SELECT $1,$2,id,repeat('a',40),repeat('b',40),42,90,repeat('1',64) FROM users WHERE name='alice'
+ INSERT INTO runs(org_id,project_id,actor_id,base_sha,head_sha,seed,budget,config_digest,exploration_scope)
+ SELECT $1,$2,id,repeat('a',40),repeat('b',40),42,90,repeat('1',64),$3 FROM users WHERE name='alice'
  RETURNING org_id,id
  ), reserve AS (
  UPDATE quotas SET reserved=reserved+90 WHERE org_id=$1
  ), usage AS (
  INSERT INTO usage_reservations(org_id,run_id,units) SELECT org_id,id,90 FROM r
  )
- INSERT INTO jobs(org_id,run_id,deadline) SELECT org_id,id,now()+interval '90 seconds' FROM r RETURNING run_id`, h.org, h.project).Scan(&id)
+ INSERT INTO jobs(org_id,run_id,deadline) SELECT org_id,id,now()+interval '90 seconds' FROM r RETURNING run_id`, h.org, h.project, mode).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,9 +220,15 @@ func TestPermanentRevocation(t *testing.T) {
 
 func TestReceiptImmutable(t *testing.T) {
 	h := setup(t)
-	l, s := h.claim(t)
+	l, s := h.claimScope(t, "selection-v1")
 	ctx := t.Context()
+	replay := l
+	replay.Source = &scheduler.Source{}
+	if _, err := h.store.Issue(ctx, replay, [32]byte{1}, [32]byte{2}, 64); !errors.Is(err, ErrDenied) {
+		t.Fatal("unsupported replay issued capabilities", err)
+	}
 	altered := l
+	altered.Scope = ""
 	altered.Seed++
 	altered.Base = l.Head
 	p, err := h.store.Issue(ctx, altered, [32]byte{1}, [32]byte{2}, 64)
@@ -225,7 +236,7 @@ func TestReceiptImmutable(t *testing.T) {
 		t.Fatal(err)
 	}
 	g, err := h.store.Exchange(ctx, s, [32]byte{1}, p.Base)
-	if err != nil || g.Revision != l.Base || g.Seed != l.Seed {
+	if err != nil || g.Revision != l.Base || g.Seed != l.Seed || g.Exploration != "selection-v1" {
 		t.Fatal("manifest not derived from lease", err)
 	}
 	if _, err = h.store.Acknowledge(ctx, s, [32]byte{1}, g.Upload, []byte("example")); err != nil {
