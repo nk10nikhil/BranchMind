@@ -10,8 +10,15 @@ try {
   const page = await context.newPage();
   const errors: string[] = [];
   let expectedEditConflict = false;
+  let absentReceipt = "";
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
+    if (
+      absentReceipt &&
+      m.location().url === absentReceipt &&
+      m.text().includes("404")
+    )
+      return;
     if (
       expectedEditConflict &&
       m.text().includes("409") &&
@@ -1073,6 +1080,86 @@ try {
         await click("Clear selection");
         await warning.waitFor({ state: "hidden" });
         assert.equal(new URL(page.url()).searchParams.has("run"), false);
+        const selectedProject = new URL(page.url()).searchParams.get("project");
+        assert.ok(selectedProject);
+        const endpoint = `http://127.0.0.1:8080/v1/projects/${selectedProject}/removal`;
+        const removal = page.getByRole("region", {
+          name: "Empty project removal",
+        });
+        absentReceipt = endpoint;
+        const firstRead = page.waitForResponse(endpoint);
+        await click("Preview project offboarding");
+        assert.equal((await firstRead).status(), 404);
+        await click("Remove empty project");
+        absentReceipt = "";
+        const confirm = removal.getByRole("button", {
+          name: "Confirm removal",
+        });
+        const slug = removal.getByLabel("Confirm project slug");
+        await slug.fill("separate");
+        assert.equal(await confirm.isDisabled(), true);
+        await click("Keep project");
+        await click("Remove empty project");
+        await slug.fill("separate-updated");
+        for (const width of [360, 1280]) {
+          await page.setViewportSize({ width, height: 900 });
+          await removal.screenshot({
+            path: `.branchmind/screens/removal-${width}.png`,
+          });
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          );
+          const audit = await new AxeBuilder({ page })
+            .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+            .analyze();
+          assert.deepEqual(
+            audit.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+            [],
+          );
+        }
+        await confirm.click();
+        await removal.getByText("Removal pending.").waitFor();
+        await click("Hide offboarding preview");
+        await click("Cancel removal");
+        await click("Preview project offboarding");
+        await removal.getByText("Removal cancelled.").waitFor();
+        await click("Remove empty project");
+        await slug.fill("separate-updated");
+        await confirm.click();
+        await removal.getByText("Removal pending.").waitFor();
+        // Wait on persisted status. Exercise the real coordinator and full grace window.
+        const due = Date.now() + 45000;
+        for (;;) {
+          const read = page.waitForResponse(endpoint);
+          await click("Refresh removal status");
+          const response = await read;
+          assert.equal(response.status(), 200);
+          const state = (await response.json()).state;
+          if (state === "removed") break;
+          assert.equal(state, "pending");
+          assert.ok(Date.now() < due, "project removal did not settle");
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+        }
+        await removal.getByText("Project removed.").waitFor();
+        await click("Reload workspace");
+        await page
+          .getByRole("heading", { name: "Address demo", exact: true })
+          .first()
+          .waitFor();
+        assert.equal(
+          await page.getByRole("option", { name: "Separate project" }).count(),
+          0,
+        );
+        await click("View audit log");
+        for (const action of [
+          "project.removal_requested",
+          "project.removal_cancelled",
+          "project.removed",
+        ])
+          await page.getByText(action, { exact: true }).first().waitFor();
+        await click("Hide audit log");
       }
     }
     await click("Sign out");

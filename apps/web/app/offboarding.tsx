@@ -1,17 +1,21 @@
 "use client";
 import { useState } from "react";
+import { ProjectRemoval, reloadWorkspace } from "./project-removal";
 import { api, reason, unwrap, type Schema } from "./client";
 
 export function Offboarding({
   org,
   project,
+  onChange,
 }: {
+  onChange?: () => void;
   org: Schema["Organization"];
   project?: Schema["Project"];
 }) {
   const [impact, setImpact] = useState<
     Schema["OffboardingImpact"] | Schema["OrganizationImpact"]
   >();
+  const [tracking, setTracking] = useState(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   async function preview() {
@@ -75,6 +79,11 @@ export function Offboarding({
               : "Preview organization offboarding"}
       </button>
       {message && <p role="alert">{message}</p>}
+      {message && project && !tracking && (
+        <button type="button" onClick={reloadWorkspace}>
+          Reload workspace
+        </button>
+      )}
       {impact && counts && (
         <div className="impact">
           <div className="tools">
@@ -96,8 +105,8 @@ export function Offboarding({
           </div>
           <p role="status">
             This snapshot covers{" "}
-            {project ? "one project" : "all projects in this organization"}. No
-            work will be cancelled or deleted.
+            {project ? "one project" : "all projects in this organization"}.
+            Viewing it makes no changes.
           </p>
           <dl>
             <div>
@@ -214,6 +223,27 @@ export function Offboarding({
           </p>
         </div>
       )}
+      {onChange &&
+        org.role === "owner" &&
+        project &&
+        project.slug !== "address-demo" &&
+        (tracking ||
+          (impact &&
+            "projectId" in impact &&
+            impact.removalEligible === true &&
+            impact.runCount === 0 &&
+            impact.unfinishedJobs === 0 &&
+            impact.reservedUnits === 0 &&
+            impact.policyVersions === 1 &&
+            impact.enabledBindings === 0 &&
+            impact.disabledBindings === 0)) && (
+          <ProjectRemoval
+            org={org.id}
+            project={project}
+            onChange={onChange}
+            onTracking={setTracking}
+          />
+        )}
     </section>
   );
 }

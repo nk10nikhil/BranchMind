@@ -359,12 +359,17 @@ function Dashboard({
   const [runs, setRuns] = useState<Schema["Run"][]>([]);
   const [usage, setUsage] = useState<Schema["Usage"]>();
   const [retentionRevision, setRetentionRevision] = useState(0);
+  const [projectChange, setProjectChange] = useState(0);
+  const invalidateOrganization = useCallback(() => {
+    setProjectChange((n) => n + 1);
+  }, []);
+  const activityRevision = `${retentionRevision}:${projectChange}`;
   const [auditSnapshot, setAudit] = useState<{
-    revision: number;
+    revision: string;
     items: Schema["AuditEvent"][];
   }>();
   const audit =
-    auditSnapshot?.revision === retentionRevision
+    auditSnapshot?.revision === activityRevision
       ? auditSnapshot.items
       : undefined;
   const [current, setCurrent] = useState<Schema["Run"]>();
@@ -944,7 +949,7 @@ function Dashboard({
                   audit
                     ? undefined
                     : {
-                        revision: retentionRevision,
+                        revision: activityRevision,
                         items: unwrap(
                           await api.GET("/v1/organizations/{id}/audit", {
                             params: { header, path: { id: org.id } },
@@ -976,10 +981,11 @@ function Dashboard({
           key={`${org.id}:${project.id}:${project.version}:${retentionRevision}`}
           org={org}
           project={project}
+          onChange={invalidateOrganization}
         />
       )}
       {org.role === "owner" && (
-        <Offboarding key={`org:${org.id}:${retentionRevision}`} org={org} />
+        <Offboarding key={`org:${org.id}:${activityRevision}`} org={org} />
       )}
       <dialog
         ref={box}
