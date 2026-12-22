@@ -28,3 +28,7 @@ Additional per-account ceilings are 10 project offboarding previews, 10 organiza
 ## Managed JSON holds • 6918d5e
 
 Migration 025 limits the API role to updating the hold flag and checks recent owner membership at the database boundary. A restrictive policy hides held rows from schedulers. Interrupted releases retain the prior hold, version and audit history. The trigger checks wall time again under lock to refuse a late request after a possible uncommitted unlink. Owner holds can consume storage indefinitely. Monitor capacity, keep recovery quarantined and reconcile any later holds before enabling cleanup. These controls cover synthetic local managed JSON only.
+
+## Repository inventory and abandoned work
+
+Migration 026 uses a dedicated role with no login, no membership for API or scheduler, no row-security bypass and no access to provider identifiers. The aggregate checks the session and owner again in the same snapshot. Direct runtime-role tests cover absent context, foreign organization, stale owner and current admin. The restore drill verifies grants and function ownership. The [abandoned Check policy](github/abandoned.md) requires an explicit local test transport. It cannot authorize a live Check.

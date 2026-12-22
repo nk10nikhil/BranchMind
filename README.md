@@ -68,7 +68,7 @@ Expand **Show execution graph** to inspect the latest [paired states](docs/verif
 
 Owners can [pause file cleanup](docs/verification/hold-1280.png) on individual managed reports. Download access still expires after seven days.
 
-Owners can preview offboarding for [one project](docs/verification/impact-1280.png) or [the whole organization](docs/verification/organization-1280.png) within five minutes of signing in. This checks jobs, reserved units, policy versions and report counts without changing the project. See [retention](docs/control/retention.md) for scope and limitations.
+Owners can preview offboarding for [one project](docs/verification/impact-1280.png) or [the whole organization](docs/verification/organization-1280.png) within five minutes of signing in. This checks jobs, reserved units, policy versions, local repository bindings and report counts without changing the project. See [retention](docs/control/retention.md) for scope and limitations.
 
 Use **Team access** as Alice to inspect [roles and revocation](docs/control/members.md). [Invite an existing local account](docs/verification/invite-360-light.png) or remove a member. Changes require recent sign-in and explicit confirmation. The role editor works on [mobile](docs/verification/team-360-dark.png) and [desktop](docs/verification/team-1280-dark.png). Search project history by run, revision, verdict or seed and refine the search by author, UTC date or rule. The [mobile review](docs/verification/history-360-dark.png) shows accepted findings separately from the original verdict. Downloads check [evidence integrity](docs/control/manifest.md) before producing a replay.
 
