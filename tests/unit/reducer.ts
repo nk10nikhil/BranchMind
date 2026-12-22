@@ -96,5 +96,6 @@ test("final replay requires the baseline observed on the retained path", async (
     assert.equal(result.classification, "flaky");
     assert.equal(result.attempts.length, 3);
     assert.deepEqual(result.minimal, original);
+    assert.deepEqual(result.failedRecheck, replay([submit], true));
   }
 });

@@ -20,7 +20,7 @@ The demo uses two ephemeral loopback servers. Open the printed HTML path directl
 
 1. Run the demo. The explorer discovers two overlapping searches. It releases the newer response first and waits for each application commit.
 2. At step four compare Delhi on the left with Dehradun on the right. Press Right twice to select and submit. Both requests returned 200. The IDs differ.
-3. Click **First divergence** to go back. Inspect the event order, switch between original and minimized traces, then export the ZIP. Use Ctrl+K or Command+K to find commands.
+3. Click **First divergence** to go back. Use **Sequence** to inspect each confirmation, the original and the minimized trace. A failed final recheck is available on inconsistent runs. Export the ZIP for confirmed findings. Use Ctrl+K or Command+K to find commands.
 4. Run `make test-e2e` to verify the test in a temporary directory. Only a selection assertion failure on broken and passing tests on base and fixed satisfy the check. A raw run of the exported suite intentionally exits nonzero.
 
 ### CLI
@@ -65,6 +65,8 @@ In **New comparison**, [choose the local environment](docs/verification/environm
 Expand **Show execution graph** to inspect the latest [paired states](docs/verification/graph-1280-light.png). Move between states with the arrow keys or use the [mobile search table](docs/verification/graph-360-light.png). The [progress API](docs/control/progress.md) reports observed counts, active leases and time remaining. Viewer accounts have summary access only.
 
 ## Work with a team
+
+Owners can [preview project offboarding](docs/verification/impact-1280.png) within five minutes of signing in. This checks jobs, reserved units, policy versions and report counts without changing the project. See [retention](docs/control/retention.md) for scope and limitations.
 
 Use **Team access** as Alice to inspect [roles and revocation](docs/control/members.md). [Invite an existing local account](docs/verification/invite-360-light.png) or remove a member. Changes require recent sign-in and explicit confirmation. The role editor works on [mobile](docs/verification/team-360-dark.png) and [desktop](docs/verification/team-1280-dark.png). Search project history by run, revision, verdict or seed and refine the search by author, UTC date or rule. The [mobile review](docs/verification/history-360-dark.png) shows accepted findings separately from the original verdict. Downloads check [evidence integrity](docs/control/manifest.md) before producing a replay.
 

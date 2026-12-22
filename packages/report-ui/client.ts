@@ -47,8 +47,9 @@ function row(label: string, content: string, style = "") {
   return line;
 }
 const f = r.finding;
-const first = f?.diff.divergence ?? r.reviewDiff?.divergence ?? 0;
+let first = f?.diff.divergence ?? r.reviewDiff?.divergence ?? 0;
 const confirmed = r.classification === "confirmed";
+const flaky = r.classification === "flaky";
 const replay =
   r.stats.reason === "replayed" || r.stats.reason === "signature-changed";
 const finite = !replay && r.scope === "selection-v1";
@@ -82,17 +83,23 @@ text(
 );
 text(
   "outcome",
-  expected && actual
-    ? `${actual.label} submitted instead of ${expected.label}`
-    : `${finite ? scope : "Comparison"} ${r.classification}`,
+  flaky
+    ? "Results varied across replays"
+    : expected && actual
+      ? `${actual.label} submitted instead of ${expected.label}`
+      : `${finite ? scope : "Comparison"} ${r.classification}`,
 );
 text(
   "summary",
   confirmed
     ? `The earlier response arrived last. The suggestions diverged at step ${first}, and both submissions returned HTTP 200.`
-    : finite
-      ? "Only distinct queries and submissions after all responses settle are in scope. Repeated edits and early submissions are excluded."
-      : "Inspect the explored states and remaining budget before making a merge decision.",
+    : flaky
+      ? f?.failedRecheck
+        ? "The final recheck differed from the retained trace. Compare it with the original sequence before drawing conclusions."
+        : "The confirmation attempts did not reproduce a stable difference. Compare the individual sequences below."
+      : finite
+        ? "Only distinct queries and submissions after all responses settle are in scope. Repeated edits and early submissions are excluded."
+        : "Inspect the explored states and remaining budget before making a merge decision.",
 );
 el("export").hidden = !archive;
 if (archive)
@@ -248,6 +255,23 @@ function play() {
 }
 function load() {
   if (!pair) return;
+  const trace = pair;
+  first = trace.base.findIndex(
+    (frame, i) =>
+      JSON.stringify(frame.state) !== JSON.stringify(trace.candidate[i]?.state),
+  );
+  button("jump").disabled = first < 0;
+  const a = trace.base.at(-1)?.state.selection;
+  const b = trace.candidate.at(-1)?.state.selection;
+  const assertion = el("assertion");
+  assertion.replaceChildren();
+  if (a && b) {
+    assertion.append(
+      row(`Base · ${a.label}`, a.id, "good"),
+      row(`Candidate · ${b.label}`, b.id, a.id === b.id ? "good" : "changed"),
+      row("Rule", r.rule.id),
+    );
+  } else text("assertion", "No paired submission in this sequence.");
   const timeline = el("timeline");
   timeline.replaceChildren();
   pair.base.forEach((frame, i) => {
@@ -281,18 +305,34 @@ button("next").onclick = () => {
 };
 button("play").onclick = play;
 button("jump").onclick = () => go(first);
-select("sequence").onchange = () => {
-  pair = select("sequence").value === "original" ? f?.original : f?.minimal;
-  load();
-};
-select("sequence").hidden = !f;
-if (expected && actual)
-  el("assertion").append(
-    row(`Base · ${expected.label}`, expected.id, "good"),
-    row(`Candidate · ${actual.label}`, actual.id, "changed"),
-    row("Rule", r.rule.id),
-  );
-else text("assertion", "No confirmed selection difference.");
+const sequence = select("sequence");
+if (f) {
+  const traces = new Map([
+    ["minimal", f.minimal],
+    ["original", f.original],
+  ]);
+  function addTrace(
+    key: string,
+    label: string,
+    trace: NonNullable<typeof pair>,
+  ) {
+    traces.set(key, trace);
+    sequence.add(new Option(label, key));
+  }
+  for (const [i, trace] of f.attempts.entries())
+    addTrace(`attempt-${i + 1}`, `Confirmation ${i + 1}`, trace);
+  if (f.failedRecheck) addTrace("recheck", "Final recheck", f.failedRecheck);
+  if (!confirmed) {
+    sequence.value = "original";
+    sequence.querySelector('option[value="minimal"]')?.remove();
+    pair = f.original;
+  }
+  sequence.onchange = () => {
+    pair = traces.get(sequence.value);
+    load();
+  };
+} else sequence.hidden = true;
+if (!pair) text("assertion", "No confirmed selection difference.");
 // Clean and incomplete comparisons can have no trace. Keep run metadata
 // reachable even when the entire replay toolbar is hidden.
 if (!pair) el("copy").before(button("details"));
@@ -350,6 +390,7 @@ for (const [term, value] of Object.entries({
   Started: r.started,
   Chromium: r.browser,
   Seed: r.seed,
+  Normalization: r.normalization,
   Dataset: r.dataset,
   Scope: scope,
   Base: r.revisions[0]?.slice(0, 40),
@@ -376,6 +417,10 @@ for (const [key, label] of [
   if (el(key).hidden || (key === "jump" && !pair)) continue;
   const b = document.createElement("button");
   b.textContent = label;
+  if (key === "jump")
+    palette.addEventListener("beforetoggle", () => {
+      b.disabled = button("jump").disabled;
+    });
   b.onclick = () => {
     palette.close();
     el(key).click();

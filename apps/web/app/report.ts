@@ -41,7 +41,7 @@ async function downloadReport(report: unknown, id: string) {
       expectedId: summary.finding.diff.expected.id,
       seed: summary.seed,
     };
-    files["manifest.json"] = JSON.stringify(manifest, null, 2) + "\n";
+    files["manifest.json"] = `${JSON.stringify(manifest, null, 2)}\n`;
     archive = base64(
       zipSync(
         Object.fromEntries(

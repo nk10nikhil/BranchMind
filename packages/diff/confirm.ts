@@ -20,10 +20,12 @@ export async function confirm(
   function result(
     classification: "flaky" | "confirmed" | "incomplete",
     minimal = original,
+    failedRecheck?: Pair,
   ) {
     return {
       classification,
       attempts,
+      failedRecheck,
       original,
       minimal,
       spent,
@@ -68,6 +70,6 @@ export async function confirm(
     digest(final.base) !== baseline ||
     compare(final).signature !== initial.signature
   )
-    return result("flaky");
+    return result("flaky", original, final);
   return result("confirmed", final);
 }

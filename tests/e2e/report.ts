@@ -2,8 +2,10 @@ import { chromium } from "playwright";
 import { AxeBuilder } from "@axe-core/playwright";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { unzipSync } from "fflate";
+import type { Report } from "../../packages/replay/analyze.ts";
+import { render } from "../../packages/report-ui/render.ts";
 import { save, demo } from "../../apps/cli/run.ts";
 const dir = process.argv[2] ?? (await save(await demo())).path;
 const browser = await chromium.launch({ chromiumSandbox: true });
@@ -73,6 +75,11 @@ try {
   await page.keyboard.press("Escape");
   await page.click("#jump");
   assert.match(await page.locator("#step").innerText(), /4 \/ 6/);
+  for (const attempt of [1, 2, 3]) {
+    await page.selectOption("#sequence", { label: `Confirmation ${attempt}` });
+    assert.equal(await page.locator("#step").textContent(), "Step 4 / 6");
+    assert.match(await page.locator("#assertion").innerText(), /city-101/);
+  }
   await page.selectOption("#sequence", "original");
   await page.selectOption("#speed", "2");
   await page.click("#play");
@@ -241,6 +248,37 @@ try {
     ["none", "0s"],
   );
   await page.mouse.up();
+  // Build an inconsistent report from owned fixture observations. The
+  // retained sequence, a matching replay and a drifted recheck must never
+  // share a highlight, event cursor or submission assertion.
+  const report: Report = JSON.parse(await readFile(`${dir}/run.json`, "utf8"));
+  const f = report.finding;
+  assert.ok(f);
+  report.classification = "flaky";
+  f.classification = "flaky";
+  f.failedRecheck = structuredClone(f.minimal);
+  const start = f.failedRecheck.candidate[0];
+  assert.ok(start);
+  start.state.active = "Other";
+  f.attempts[1] = { base: f.original.base, candidate: f.original.base };
+  const flaky = `${shots}/inconsistent.html`;
+  await writeFile(flaky, await render(report, "synthetic"));
+  await page.goto(pathToFileURL(flaky).href);
+  assert.equal(await page.locator("#export").isVisible(), false);
+  assert.equal(
+    await page.locator("h1").innerText(),
+    "Results varied across replays",
+  );
+  assert.match(await page.locator("#summary").innerText(), /final recheck/);
+  await page.selectOption("#sequence", { label: "Confirmation 2" });
+  assert.equal(await page.locator("#timeline .different").count(), 0);
+  assert.equal(await page.locator("#jump").isDisabled(), true);
+  assert.doesNotMatch(await page.locator("#assertion").innerText(), /city-101/);
+  await page.selectOption("#sequence", { label: "Final recheck" });
+  assert.equal(await page.locator("#step").textContent(), "Step 0 / 6");
+  assert.equal(await page.locator("#jump").isDisabled(), false);
+  await page.selectOption("#sequence", "original");
+  assert.equal(await page.locator("#step").textContent(), "Step 4 / 6");
   assert.deepEqual(errors, []);
   console.log(
     "Eight responsive/theme checks, axe, 200% text, forced colors, reduced motion, keyboard replay and ZIP download passed",
