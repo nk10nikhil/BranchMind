@@ -58,13 +58,13 @@ Choose Alice to open Atlas, review the project limit, start a comparison, then d
 
 ## Work with a team
 
-Use **Team access** as Alice to inspect [roles and revocation](docs/control/members.md). Changes require recent sign-in and explicit confirmation. The role editor works on [mobile](docs/verification/team-360-dark.png) and [desktop](docs/verification/team-1280-dark.png). Search project history by run, revision, verdict or seed and refine the search by author, UTC date or rule. The [mobile review](docs/verification/history-360-dark.png) shows accepted findings separately from the original verdict. Downloads check [evidence integrity](docs/control/manifest.md) before producing a replay.
+Use **Team access** as Alice to inspect [roles and revocation](docs/control/members.md). [Invite an existing local account](docs/verification/invite-360-light.png) or remove a member. Changes require recent sign-in and explicit confirmation. The role editor works on [mobile](docs/verification/team-360-dark.png) and [desktop](docs/verification/team-1280-dark.png). Search project history by run, revision, verdict or seed and refine the search by author, UTC date or rule. The [mobile review](docs/verification/history-360-dark.png) shows accepted findings separately from the original verdict. Downloads check [evidence integrity](docs/control/manifest.md) before producing a replay.
 
 ## Verify and operate
 
 | Command | Scope |
 | --- | --- |
-| `make journey` | Fresh two-tenant browser test and API smoke after the web build. Leave ports 3000 and 8080 free. |
+| `make journey` | Fresh two-tenant and invitation browser tests and API smoke after the web build. Leave ports 3000 and 8080 free. |
 | `make test-control restore upgrade` | PostgreSQL race, authorization, backup and migration tests |
 | `make audit` | npm dependency advisories, Go module verification and govulncheck |
 | `make test-infra` | Terraform validation and mocked plans without deployment |

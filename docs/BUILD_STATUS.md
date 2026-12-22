@@ -1,6 +1,6 @@
 # BranchMind execution tracker
 
-2026-12-21 · Ubuntu 26.04 amd64 · feat/branchmind-engine · [repository](https://github.com/nk10nikhil/BranchMind/tree/feat/branchmind-engine). No deployment. The [test record](TEST_REPORT.md) lists exact revisions, commands, failures and reruns. See the [contract](../BranchMind-Codex-Master-Prompt.md#14--execution-milestones) for full acceptance criteria.
+2026-12-22 · Ubuntu 26.04 amd64 · feat/branchmind-engine · [repository](https://github.com/nk10nikhil/BranchMind/tree/feat/branchmind-engine). No deployment. The [test record](TEST_REPORT.md) lists exact revisions, commands, failures and reruns. See the [contract](../BranchMind-Codex-Master-Prompt.md#14--execution-milestones) for full acceptance criteria.
 
 | ID | Status | Evidence and next action |
 |---|---|---|
@@ -9,13 +9,13 @@
 | M02 | PARTIAL | e29e84f bounded graph and independent discovery. 22513b0 finds the stale response. b8f2924 exhausts finite selection controls. General editing remains bounded and inconclusive on clean builds. |
 | M03 | PARTIAL | 41244fa confirmation, reduction and isolated pass/fail/pass verified again at 22513b0. Extend invariants beyond the selection fixture. |
 | M04 | PARTIAL | a48d834 standalone replay, 1362ab0 keyboard, 200% text and forced colors. Test assistive technology and full interactive graph use. |
-| M05 | PARTIAL | 32 operations, restricted directory, audited role changes, manifest, 17a6426 project edits and 2c4fde2 immutable policy revisions. Upgrade 005 to 017 passed. Add invitations, offboarding and approved identity. |
+| M05 | PARTIAL | 38 operations, restricted directory, audited role changes, manifest, 17a6426 project edits and 2c4fde2 immutable policy revisions. 7db1a6e expiring invitations, removal and session revocation. Upgrade 005 to 018 passed. Finish offboarding and approved identity. |
 | M06 | PARTIAL | Fencing, recovery, reservations and settlement. 278ca14 opt-in managed JSON expiry. 3cdf372 real interruption drill. Finish authenticated broker, orphan and metadata cleanup. |
 | M07 | PARTIAL | c77cf48 fake fleet tests. Verify real VM lifecycle, egress and independent termination before hosting. |
-| M08 | PARTIAL | 22513b0 two-tenant journeys, review, replay, retries, shareable history searches, team access and retention. aacc449 competing policy edits and stale comparison recovery. Add environment onboarding and live graph details. |
+| M08 | PARTIAL | 22513b0 two-tenant journeys, review, replay, retries, shareable history searches, team access and retention. aacc449 competing policy edits and stale comparison recovery. da7b6db invitation and removal journey. Add environment onboarding and live graph details. |
 | M09 | PARTIAL | 43e4125 synthetic webhook, attested previews, bounded dispatch, revocation and recovery. 80e463f atomic comparison admission, real worker and mock Check. 2d75db3 stale job cancellation. Test operator redrive. Real PR and branch protection BLOCKED by owner direction. |
 | M10 | PARTIAL | b8f2924 seven synthetic families, 84 trials, three fresh journeys, bounded 78-sample load, 200k runs, 1M events, restore, dependency checks and accessibility automation. Historical corpus, sustained soak and independent security assessment pending. |
-| M11 | PARTIAL | Mocked private AWS plans, CI image builds, native upgrade and restore. Complete worker, ingress, signed image pipeline and protected rollout before a staging request. No provisioning authority. |
+| M11 | PARTIAL | Mocked private AWS plans, 56c68ea CI image builds with ephemeral signatures, native upgrade and restore. Complete worker, ingress, signed image pipeline and protected rollout before a staging request. No provisioning authority. |
 | M12 | BLOCKED | e05d091 simulated canary policy and local release rehearsals. Real promotion requires staging, recovery, observation and explicit authorization. |
 
 No App installation, live PR, AWS role, paid budget, production sign-in or deployment is authorized. Test doubles never count as live verification.
