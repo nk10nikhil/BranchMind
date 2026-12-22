@@ -39,3 +39,5 @@ Run `make test-control` for the database-backed sweep in a fresh temporary direc
 An owner who signed in within five minutes can request `GET /v1/projects/{id}/offboarding-preview` with the organization header. Each account has ten requests per minute across sessions. The snapshot covers the project version, policy versions, runs, unfinished jobs, unsettled units and the same five report categories used for organization retention. It excludes external copies, orphaned files and backups. Pending jobs can settle immediately after the read. Refresh before using the counts.
 
 The route accepts no query, body or confirmation. It cannot cancel jobs, delete data, or authorize subsequent cleanup. A future deletion workflow must independently verify the current role, recent login, project version, current work and legal holds in its transaction.
+
+From the dashboard select the project, then choose **Preview project offboarding** below the organization retention controls. The panel resets when the selected project or version changes. Refresh to check current counts. See the [mobile](../verification/impact-360.png) and [desktop](../verification/impact-1280.png) examples.

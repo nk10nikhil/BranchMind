@@ -150,6 +150,10 @@ try {
       }
     }
     if (a === "vera") {
+      assert.equal(
+        await page.getByRole("region", { name: "Project offboarding" }).count(),
+        0,
+      );
       assert.equal(await page.getByText("Edit project").count(), 0);
       assert.equal(await page.getByText("Team access").count(), 0);
       assert.equal(
@@ -623,6 +627,49 @@ try {
           .waitFor();
         await click("Refresh retention");
         await click("Hide retention");
+        const impact = page.getByRole("region", {
+          name: "Project offboarding",
+        });
+        const open = impact.getByRole("button", {
+          name: "Preview project offboarding",
+        });
+        await open.focus();
+        await page.keyboard.press("Enter");
+        await impact.getByText("Report files", { exact: true }).waitFor();
+        assert.equal(
+          await impact.locator("dl").last().locator("dd").first().innerText(),
+          "1",
+        );
+        for (const width of [360, 1280]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page
+            .getByLabel("Theme")
+            .selectOption(width === 360 ? "dark" : "light");
+          await impact.screenshot({
+            path: `.branchmind/screens/impact-${width}.png`,
+          });
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          );
+          const result = await new AxeBuilder({ page })
+            .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+            .analyze();
+          assert.deepEqual(
+            result.violations.map((v) => v.id),
+            [],
+          );
+        }
+        const refreshed = page.waitForResponse(
+          (r) =>
+            r.url().endsWith("/offboarding-preview") &&
+            r.request().method() === "GET",
+        );
+        await click("Refresh preview");
+        assert.equal((await refreshed).status(), 200);
+        await click("Hide offboarding preview");
+        assert.equal(await impact.locator("dl").count(), 0);
         await selectEnvironment();
         await click("Start comparison");
         await click("Cancel run");

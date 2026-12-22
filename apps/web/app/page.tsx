@@ -17,6 +17,7 @@ import { PolicyFields, usePolicy } from "./policy";
 import { Execution } from "./progress";
 import { ProjectEditor } from "./project-editor";
 import { Retention } from "./retention";
+import { Offboarding } from "./offboarding";
 import { Review } from "./review";
 import { verifiedDownload } from "./report";
 type Workspace = {
@@ -945,6 +946,13 @@ function Dashboard({
         </section>
       )}
       {canManage && <Retention id={org.id} />}
+      {org.role === "owner" && project && (
+        <Offboarding
+          key={`${org.id}:${project.id}:${project.version}`}
+          org={org.id}
+          project={project}
+        />
+      )}
       <dialog
         ref={box}
         aria-labelledby="dialog-title"

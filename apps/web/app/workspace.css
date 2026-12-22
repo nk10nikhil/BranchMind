@@ -530,3 +530,40 @@ dialog h2 {
 .limits input {
   min-width: 0;
 }
+.offboarding {
+  margin-top: 20px;
+}
+.impact {
+  background: var(--paper);
+  margin-top: 12px;
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.impact h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.impact dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
+  gap: 12px;
+  padding-block: 14px;
+  border-block: 1px solid var(--line);
+}
+.impact dl > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.impact dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.impact dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
