@@ -5,6 +5,11 @@ set -euo pipefail
 umask 077
 [[ "$EUID" != 0 && "${BM_ENV:-}" == local && "$PGDATABASE" == branchmind_local ]]
 [[ "$PGHOST" =~ ^/tmp/branchmind-(db\.[A-Za-z0-9]{8}|local\.[A-Za-z0-9]{8}/socket)$ && -O "$PGHOST" ]]
+case "${1:-web}" in
+  web) suite=web ;;
+  access) suite=access ;;
+  *) echo 'Use web or access for the browser journey.' >&2; exit 2 ;;
+esac
 root="$PWD"
 test -f apps/web/.next/BUILD_ID || { echo 'Run make web-install web-build first' >&2; exit 2; }
 node --input-type=module - <<'NODE'
@@ -50,6 +55,8 @@ for url in http://127.0.0.1:8080/readyz http://127.0.0.1:3000; do
     sleep 0.2
   done
 done
-timeout 180 node "$root/tests/e2e/web.ts"
-timeout 120 "$root/scripts/control-smoke.sh"
+timeout 180 node "$root/tests/e2e/$suite.ts"
+if [[ "$suite" == web ]]; then
+  timeout 120 "$root/scripts/control-smoke.sh"
+fi
 for pid in "${pids[@]}"; do kill -0 "$pid"; done

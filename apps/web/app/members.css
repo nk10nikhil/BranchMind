@@ -42,3 +42,55 @@
 .member-change p {
   color: var(--ink);
 }
+.org-switch {
+  margin-bottom: 18px;
+}
+.invite-inbox {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  padding: 20px;
+  margin-bottom: 24px;
+}
+.invite-inbox > button,
+.invite-admin > button {
+  margin-top: 14px;
+}
+.invite-item {
+  margin-top: 16px;
+  padding-block: 12px;
+  border-block-start: 1px solid var(--line);
+}
+.invite-admin {
+  margin-block: 16px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+.invite-admin summary {
+  cursor: pointer;
+  color: var(--purple);
+  font-weight: 600;
+}
+.invite-admin form {
+  margin-bottom: 14px;
+}
+.invite-admin label {
+  margin-block: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.members li .top strong:first-child {
+  flex: 1;
+}
+.members .top > button {
+  color: var(--red);
+}
+@media (max-width: 420px) {
+  .members select {
+    min-width: min(96px, 100%);
+  }
+  .members .top > strong {
+    min-width: 4em;
+  }
+}

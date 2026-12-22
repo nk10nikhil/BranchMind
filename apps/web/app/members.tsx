@@ -2,6 +2,7 @@
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { api, reason, unwrap, write, type Schema } from "./client";
 import "./members.css";
+import { accessResult, Invitations } from "./invitations";
 
 type Member = Schema["Member"];
 type Directory = { items: Member[]; nextCursor?: string };
@@ -25,12 +26,14 @@ function DirectoryPage({ org, actor }: Props) {
   const roles = org.role === "owner" ? allRoles : teamRoles;
   const [cursors, setCursors] = useState<string[]>([]);
   const [page, setPage] = useState<Directory>();
-  const [draft, setDraft] = useState<Schema["RoleChange"]>();
+  const [draft, setDraft] = useState<
+    Schema["RoleChange"] | (Schema["MemberRemoval"] & { role: "remove" })
+  >();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const pending = useRef<AbortController | null>(null);
-  const editor = useRef<HTMLSelectElement | null>(null);
+  const editor = useRef<HTMLSelectElement | HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -85,6 +88,24 @@ function DirectoryPage({ org, actor }: Props) {
     pending.current = controller;
     setSaving(true);
     try {
+      if (draft.role === "remove") {
+        const member = page.items.find((m) => m.userId === draft.userId);
+        if (!member)
+          throw Error("Reload the team to view the current members.");
+        const res = await api.POST("/v1/organizations/{id}/members/remove", {
+          signal: controller.signal,
+          params: {
+            header: { ...write, "X-Organization-ID": org.id },
+            path: { id: org.id },
+          },
+          body: { userId: draft.userId, version: draft.version },
+        });
+        if (controller.signal.aborted) return;
+        accessResult(res);
+        navigate([]);
+        setNotice(`${member.name} no longer has access to ${org.name}.`);
+        return;
+      }
       const result = await api.POST("/v1/organizations/{id}/members/role", {
         signal: controller.signal,
         params: {
@@ -152,7 +173,8 @@ function DirectoryPage({ org, actor }: Props) {
           ? "You can change other members’ roles."
           : "Only owners can manage owner and admin roles."}
       </p>
-      <p role="status">{saving ? "Saving role…" : notice}</p>
+      <Invitations org={org.id} />
+      <p role="status">{saving ? "Updating access…" : notice}</p>
       {!page.items.length && <p>No members on this page.</p>}
       <ul>
         {page.items.map((m) => {
@@ -171,8 +193,16 @@ function DirectoryPage({ org, actor }: Props) {
                   <select
                     aria-label={`Role for ${m.name}`}
                     aria-describedby={change ? "change-summary" : undefined}
-                    value={change?.role ?? m.role}
-                    disabled={saving || (!!draft && !change)}
+                    value={
+                      change?.role === "remove"
+                        ? m.role
+                        : (change?.role ?? m.role)
+                    }
+                    disabled={
+                      saving ||
+                      (!!draft && !change) ||
+                      change?.role === "remove"
+                    }
                     onChange={(event) => {
                       const role = roles.find(
                         (role) => role === event.target.value,
@@ -194,12 +224,31 @@ function DirectoryPage({ org, actor }: Props) {
                     ))}
                   </select>
                 )}
+                {!self && m.role !== "owner" && roles.includes(m.role) && (
+                  <button
+                    type="button"
+                    aria-label={`Remove ${m.name}`}
+                    disabled={saving || !!draft}
+                    onClick={(e) => {
+                      editor.current = e.currentTarget;
+                      setNotice("");
+                      setDraft({
+                        userId: m.userId,
+                        version: m.version,
+                        role: "remove",
+                      });
+                    }}
+                  >
+                    Remove
+                  </button>
+                )}
               </div>
               {change && (
                 <div className="member-change">
                   <p id="change-summary" role="status">
-                    Change {m.name} from {m.role} to {change.role}? This signs
-                    them out of all sessions.
+                    {change.role === "remove"
+                      ? `Remove ${m.name} from ${org.name}? They will lose access immediately and be signed out of all sessions.`
+                      : `Change ${m.name} from ${m.role} to ${change.role}? This signs them out of all sessions.`}
                   </p>
                   <div className="tools">
                     <button type="button" disabled={saving} onClick={finish}>
@@ -211,7 +260,9 @@ function DirectoryPage({ org, actor }: Props) {
                       disabled={saving}
                       onClick={() => void confirm()}
                     >
-                      Confirm role change
+                      {change.role === "remove"
+                        ? "Confirm removal"
+                        : "Confirm role change"}
                     </button>
                   </div>
                 </div>

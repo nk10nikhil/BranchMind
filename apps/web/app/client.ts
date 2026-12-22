@@ -1,7 +1,7 @@
 import createClient from "openapi-fetch";
 import type { paths, components } from "./generated";
 export type Schema = components["schemas"];
-export type User = "alice" | "bob" | "vera" | "erin" | "ruth" | "ada";
+export type User = "alice" | "bob" | "vera" | "erin" | "ruth" | "ada" | "sam";
 export const expiredSession = "branchmind-session-expired";
 export const api = createClient<paths>({
   baseUrl: "http://127.0.0.1:8080",
@@ -13,6 +13,14 @@ export const api = createClient<paths>({
     });
     if (response.status === 401 && !request.signal.aborted)
       window.dispatchEvent(new Event(expiredSession));
+    if (response.status === 429) {
+      const delay = response.headers.get("Retry-After");
+      const wait =
+        delay && /^[1-9]\d{0,4}$/.test(delay) ? `in ${delay} seconds` : "later";
+      throw Error(
+        `Request limit reached. Retry ${wait} or reduce the comparison budget.`,
+      );
+    }
     return response;
   },
 });

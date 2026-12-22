@@ -10,6 +10,7 @@ import {
   type User,
 } from "./client";
 import { HistorySearch, historyFilters } from "./history";
+import { Inbox } from "./invitations";
 import { Members } from "./members";
 import { PolicyFields, usePolicy } from "./policy";
 import { ProjectEditor } from "./project-editor";
@@ -41,6 +42,7 @@ const people = {
   vera: "Atlas · Viewer",
   ada: "Atlas · Admin",
   ruth: "Atlas · Reviewer",
+  sam: "Awaiting invitation",
 };
 function param(name: string) {
   return new URL(location.href).searchParams.get(name) ?? "";
@@ -52,7 +54,12 @@ function update(name: string, value: string) {
   history.replaceState(null, "", u);
 }
 export default function Home() {
-  const [workspace, setWorkspace] = useState<Workspace>();
+  const [workspace, setWorkspace] = useState<{
+    actor: string;
+    name: string;
+    organizations: Schema["Organization"][];
+    dashboard?: Workspace;
+  }>();
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
   const [user, setUser] = useState<User>("alice");
@@ -71,15 +78,29 @@ export default function Home() {
       const me = await api.GET("/v1/me");
       if (!user && me.response.status === 401) return;
       const { name, id: actor } = unwrap(me);
-      const org = unwrap(await api.GET("/v1/organizations")).items[0];
-      if (!org) throw Error("No organization membership.");
+      const organizations = unwrap(await api.GET("/v1/organizations")).items;
+      const requested = param("org");
+      const org =
+        organizations.find((o) => o.id === requested) ?? organizations[0];
+      if (requested && org?.id !== requested)
+        history.replaceState(null, "", "/");
+      if (!org) {
+        setWorkspace({ name, actor, organizations });
+        return;
+      }
+      if (organizations.length > 1) update("org", org.id);
       const projects = unwrap(
         await api.GET("/v1/projects", {
           params: { header: { "X-Organization-ID": org.id } },
         }),
       ).items;
       const revisions = unwrap(await api.GET("/v1/revisions"));
-      setWorkspace({ actor, org, name, projects, revisions });
+      setWorkspace({
+        actor,
+        name,
+        organizations,
+        dashboard: { actor, org, name, projects, revisions },
+      });
     } catch (e) {
       setMessage(reason(e));
     } finally {
@@ -175,7 +196,38 @@ export default function Home() {
         {busy ? (
           <p role="status">Checking local session…</p>
         ) : workspace ? (
-          <Dashboard {...workspace} />
+          <>
+            {workspace.organizations.length > 1 && (
+              <div className="org-switch">
+                <select
+                  aria-label="Organization"
+                  value={workspace.dashboard?.org.id}
+                  onChange={(e) =>
+                    location.assign(
+                      `/?org=${encodeURIComponent(e.target.value)}`,
+                    )
+                  }
+                >
+                  {workspace.organizations.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name} · {o.role}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <Inbox
+              key={workspace.actor}
+              name={workspace.name}
+              hasWorkspace={!!workspace.dashboard}
+            />
+            {workspace.dashboard && (
+              <Dashboard
+                key={workspace.dashboard.org.id}
+                {...workspace.dashboard}
+              />
+            )}
+          </>
         ) : (
           <form
             className="login"
