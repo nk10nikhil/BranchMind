@@ -33,3 +33,9 @@ go test -race -count=3 ./internal/local -run 'ExpireReport|Expiration'
 These tests use Go temporary directories, synthetic contents and injected permission errors before and after unlink. They exercise validation, cancellation, private storage, interrupted cleanup and idempotent retries. No existing report directory or database is needed.
 
 Run `make test-control` for the database-backed sweep in a fresh temporary directory, including a locked task, tampered file, unavailable root, retry and idempotent completion.
+
+## Project offboarding preview
+
+An owner who signed in within five minutes can request `GET /v1/projects/{id}/offboarding-preview` with the organization header. Each account has ten requests per minute across sessions. The snapshot covers the project version, policy versions, runs, unfinished jobs, unsettled units and the same five report categories used for organization retention. It excludes external copies, orphaned files and backups. Pending jobs can settle immediately after the read. Refresh before using the counts.
+
+The route accepts no query, body or confirmation. It cannot cancel jobs, delete data, or authorize subsequent cleanup. A future deletion workflow must independently verify the current role, recent login, project version, current work and legal holds in its transaction.

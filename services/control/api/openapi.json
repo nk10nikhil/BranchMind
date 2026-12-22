@@ -1610,6 +1610,35 @@
           }
         }
       }
+    },
+    "/v1/projects/{id}/offboarding-preview": {
+      "get": {
+        "operationId": "previewProjectOffboarding",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardingImpact"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Read-only snapshot of project work and report retention. Requires an owner authenticated within five minutes. No confirmation or deletion is accepted."
+      }
     }
   },
   "components": {
@@ -2641,6 +2670,49 @@
                 }
               }
             }
+          }
+        }
+      },
+      "OffboardingImpact": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projectId",
+          "projectVersion",
+          "policyVersions",
+          "runCount",
+          "unfinishedJobs",
+          "reservedUnits",
+          "reports"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "policyVersions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "runCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unfinishedJobs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reservedUnits": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reports": {
+            "$ref": "#/components/schemas/Retention"
           }
         }
       }

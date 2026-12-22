@@ -10,7 +10,7 @@ The authorized branch is [feat/branchmind-engine](https://github.com/nk10nikhil/
 - Run `make bootstrap demo` for the first proof. Preserve the printed HTML and use the run UUID with `./branchmind export RUN --finding 1 --format playwright`.
 - Use `make test-control restore upgrade` for disposable PostgreSQL and `make recovery` for interruption. Use `make github-journey` for the synthetic webhook, worker and Check drill. Migration 023 is the latest. Never modify an applied migration.
 - Use `make web-install web-check web-build journey` with ports 3000 and 8080 free. To inspect the UI interactively, use `make control` and `make web` in separate terminals. Run `make release-check` from a clean commit. Use `make audit` separately.
-- See [scope and limitations](KNOWN_ISSUES.md). The team dashboard has 41 API operations. The worker writes only JSON. Existing CLI bundles remain independent. Local managed file removal is off by default.
+- See [scope and limitations](KNOWN_ISSUES.md). The team dashboard has 42 API operations. The worker writes only JSON. Existing CLI bundles remain independent. Local managed file removal is off by default.
 
 ## Next executable task
 

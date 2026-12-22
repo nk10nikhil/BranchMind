@@ -1,0 +1,115 @@
+package api
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"os"
+	"reflect"
+	"testing"
+
+	"github.com/nk10nikhil/BranchMind/services/control/internal/scheduler"
+)
+
+func TestOffboardingPreview(t *testing.T) {
+	if os.Getenv("BM_CONTROL_TEST") != "disposable" {
+		t.Skip("requires scripts/control-test.sh")
+	}
+	ctx := t.Context()
+	admin := pool(t, "bm_migrate")
+	app, err := New(pool(t, "bm_api"), origin, revisions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := admin.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Private fixtures keep other tests' quotas and membership changes independent.
+	var org string
+	if err := admin.QueryRow(ctx, "INSERT INTO organizations(name) VALUES (gen_random_uuid()::text) RETURNING id").Scan(&org); err != nil {
+		t.Fatal(err)
+	}
+	exec("INSERT INTO quotas(org_id,max_units) VALUES ($1,10000)", org)
+	exec("INSERT INTO projects(org_id,slug,name) VALUES ($1,'preview','Preview')", org)
+	exec("INSERT INTO policy_versions(org_id,project_id,version) SELECT org_id,id,1 FROM projects WHERE org_id=$1", org)
+	actor := func(role string) client {
+		t.Helper()
+		name := role + "-" + org
+		exec("INSERT INTO users(name) VALUES ($1) ON CONFLICT DO NOTHING", name)
+		exec("INSERT INTO identities SELECT 'local',name,id FROM users WHERE name=$1 ON CONFLICT DO NOTHING", name)
+		exec("INSERT INTO memberships(org_id,user_id,role) SELECT $1,id,$2 FROM users WHERE name=$3 ON CONFLICT DO NOTHING", org, role, name)
+		return login(t, app, name)
+	}
+	owner := actor("owner")
+	path := "projects/" + owner.project + "/offboarding-preview"
+	check(t, client{api: app}.request("GET", path, "", ""), 401)
+	for _, role := range []string{"admin", "engineer", "reviewer", "viewer"} {
+		check(t, actor(role).request("GET", path, "", ""), 403)
+	}
+	stale := actor("owner")
+	digest := sha256.Sum256([]byte(stale.cookie.Value))
+	exec("UPDATE sessions SET authenticated_at=now()-interval '5 minutes' WHERE digest=$1", digest[:])
+	if check(t, stale.request("GET", path, "", ""), 403)["code"] != "recent_login_required" {
+		t.Fatal("missing reauthentication")
+	}
+	foreign := check(t, owner.request("GET", "projects/00000000-0000-0000-0000-000000000000/offboarding-preview", "", ""), 404)
+	var other string
+	if err := admin.QueryRow(ctx, "SELECT id FROM projects WHERE org_id<>$1 LIMIT 1", org).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	if check(t, owner.request("GET", "projects/"+other+"/offboarding-preview", "", ""), 404)["code"] != foreign["code"] {
+		t.Fatal("foreign project disclosed")
+	}
+	check(t, owner.request("GET", path+"?confirm=true", "", ""), 400)
+	check(t, owner.request("GET", path, "{}", ""), 400)
+	if got := owner.request("DELETE", path, "", ""); got.Code != 405 {
+		t.Fatal("unexpected method", got.Code)
+	}
+
+	preview := func(project string) map[string]any {
+		t.Helper()
+		w := owner.request("GET", "projects/"+project+"/offboarding-preview", "", "")
+		if w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("cacheable preview")
+		}
+		return check(t, w, 200)
+	}
+	empty := preview(owner.project)
+	sibling := check(t, owner.request("POST", "projects", `{"name":"Other","slug":"other"}`, ""), 201)["id"].(string)
+	q := scheduler.Queue{Pool: pool(t, "bm_scheduler")}
+	for i, state := range []string{"active", "expired", "deleted", "quarantined", "unmanaged"} {
+		id := check(t, owner.intake(fmt.Sprintf("preview-%d", i), i), 202)["id"].(string)
+		lease, err := q.Claim(ctx)
+		if err != nil || lease.RunID != id {
+			t.Fatal("wrong lease", err)
+		}
+		if err := q.Publish(ctx, lease, "pass", 1, scheduler.Report{ID: lease.Attempt, Size: 2, Sum: sha256.Sum256([]byte("{}")), ManagedJSON: state != "unmanaged"}); err != nil {
+			t.Fatal(err)
+		}
+		if state != "active" {
+			exec("UPDATE reports SET expires_at=now()-interval '1 day' WHERE org_id=$1 AND run_id=$2", org, id)
+		}
+		if state == "deleted" || state == "quarantined" {
+			exec("UPDATE deletion_tasks SET state=$3,finished_at=now() WHERE org_id=$1 AND run_id=$2", org, id, state)
+		}
+	}
+	queued := check(t, owner.intake("preview-job", 42), 202)["id"].(string)
+	expected := map[string]any{"projectId": owner.project, "projectVersion": float64(1), "policyVersions": float64(1), "runCount": float64(6), "unfinishedJobs": float64(1), "reservedUnits": float64(300),
+		"reports": map[string]any{"active": float64(1), "expired": float64(1), "deleted": float64(1), "quarantined": float64(1), "unmanaged": float64(1)}}
+	for range 2 {
+		if got := preview(owner.project); !reflect.DeepEqual(got, expected) {
+			t.Fatal("wrong preview", got)
+		}
+	}
+	empty["projectId"] = sibling
+	if got := preview(sibling); !reflect.DeepEqual(got, empty) || got["runCount"] != float64(0) {
+		t.Fatal("project totals leaked", got)
+	}
+	check(t, owner.request("POST", "runs/"+queued+"/cancel", "", ""), 200)
+	if got := preview(owner.project); got["unfinishedJobs"] != float64(0) || got["reservedUnits"] != float64(0) {
+		t.Fatal("stale settlement", got)
+	}
+	check(t, owner.request("GET", path, "", ""), 429)
+}
