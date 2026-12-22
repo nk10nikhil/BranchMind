@@ -3,6 +3,7 @@
 ## Unreleased
 Local execution baseline and release gates.
 
+- Added owner-confirmed removal of unused local projects with cancellation, restored-request quarantine and retained audit receipts.
 - Added audited holds on individual worker reports and held counts across team inventories. Restored holds stay hidden from cleanup.
 
 - Rejected replay drift before a matching final state can hide it. Added local repository counts, cleared stale hold summaries and tested recovery of overdue synthetic Checks.

@@ -23,7 +23,7 @@ Chromium launched with its sandbox enabled. On Linux, smoke tests check that ren
 
 The local API keeps a fixed one-minute window per process. It allows 600 requests including preflights, 300 authenticated requests per account and 480 scoped requests per organization. Organization accounting starts only after membership and permission checks. Sessions share an account limit. The direct socket peer has a separate budget of 60 local login requests and 120 webhook deliveries per minute. Forwarded identity headers have no effect.
 
-Additional per-account ceilings are 10 project offboarding previews, 10 organization offboarding previews, 10 Check recovery requests, 20 invitations, 20 removals, 20 role changes, 40 new runs, 40 retries, 40 replays and 60 report downloads per minute. These synthetic limits bound local work. A process restart resets the counters. A multi-instance deployment requires shared admission control, independent protection at ingress and capacity measurements. Keep persistent run reservations and one-time provider recovery independent of these limits.
+Additional per-account ceilings are 10 project offboarding previews, 10 organization offboarding previews, 10 Check recovery requests, 10 project removal requests, 10 project removal cancellations, 10 report hold writes, 20 invitations, 20 membership removals, 20 role changes, 40 new runs, 40 retries, 40 replays and 60 report downloads per minute. These synthetic limits bound local work. A process restart resets the counters. A multi-instance deployment requires shared admission control, independent protection at ingress and capacity measurements. Keep persistent run reservations and one-time provider recovery independent of these limits.
 
 ## Managed JSON holds • 6918d5e
 
@@ -32,3 +32,9 @@ Migration 025 limits the API role to updating the hold flag and checks recent ow
 ## Repository inventory and abandoned work
 
 Migration 026 uses a dedicated role with no login, no membership for API or scheduler, no row-security bypass and no access to provider identifiers. The aggregate checks the session and owner again in the same snapshot. Direct runtime-role tests cover absent context, foreign organization, stale owner and current admin. The restore drill verifies grants and function ownership. The [abandoned Check policy](github/abandoned.md) requires an explicit local test transport. It cannot authorize a live Check.
+
+## Empty project removal • 60347a4
+
+Independent review identified two risks. Repeated requests could exhaust the allowance needed to cancel, and restoring a pending receipt could revive authority. A regression test reproduced the 429 during cancellation. Separate action allowances preserve cancellation capacity. Pending proofs are scoped to the original database name and server lifetime. The restore drill rejects a pending receipt on the recovery target. Both runtime roles lack direct project deletion grants.
+
+A second owner from another tenant could neither read the receipt nor request or cancel removal with the exact IDs in the disposable test. Repeated writes returned the existing receipt. New work, disabled bindings, changed policy, rename, lost ownership, stale login, revoked session and contention all prevented removal. After a worker rollback a second poll removed the project once. Populated projects and organizations require a separate lifecycle with retention and recovery controls.

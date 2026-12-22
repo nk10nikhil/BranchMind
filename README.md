@@ -66,6 +66,8 @@ Expand **Show execution graph** to inspect the latest [paired states](docs/verif
 
 ## Work with a team
 
+Recently signed-in owners can [remove an unused local project](docs/control/retention.md#remove-an-empty-synthetic-project) with explicit confirmation and a 30-second grace period. Sample projects and projects with history stay protected.
+
 Owners can [pause file cleanup](docs/verification/hold-1280.png) on individual managed reports. Download access still expires after seven days.
 
 Owners can preview offboarding for [one project](docs/verification/impact-1280.png) or [the whole organization](docs/verification/organization-1280.png) within five minutes of signing in. This checks jobs, reserved units, policy versions, local repository bindings and report counts without changing the project. See [retention](docs/control/retention.md) for scope and limitations.

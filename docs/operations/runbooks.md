@@ -26,3 +26,9 @@ On a P1 close admission and stop new launches. Route to a previously verified, c
 | Unexpected spend or orphaned guests | P1 platform | Freeze capacity, check billing by service, independent inventory and reservation ledger. Confirm termination before releasing quota. Alert the owner and require new authorization for any budget increase. |
 
 These playbooks require named operators and real alert delivery tests before release. No notification channel or automatic traffic switch has been configured.
+
+## Quarantine a restored workspace
+
+Restore to an isolated target with runtime connections denied and no coordinators or provider dispatchers. Compare table fingerprints and manifests, then reconcile actions since the snapshot with the independent recovery record. Verify the role ownership and function grants checked by `make restore`. Before any restart, invalidate restored sessions, block outstanding project removals, reconcile later report holds and quarantine historical deliveries. Preserve audit records of those decisions. Never rely on elapsed time as approval to remove data. A new database name or postmaster restart invalidates pending removal proofs, but restoration over the same database in a running cluster is unsafe.
+
+In the local drill the target stays disconnected and read-only. A rolled-back scheduler transaction proves that a restored pending removal cannot remove the synthetic project. The drill compares all 34 table fingerprints and two report digests, then discards both disposable databases. No live recovery or data-loss objective is certified.
