@@ -608,6 +608,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{id}/removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Latest empty-project removal status for a recently signed-in owner. Missing requests return 404. */
+        get: operations["getProjectRemoval"];
+        put?: never;
+        /** @description Request or cancel local empty-project removal as a recently signed-in owner. Confirm the slug and version. Reuse the request UUID on retry and cancellation. Cleanup cannot begin for 30 seconds. */
+        post: operations["postProjectRemoval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -869,6 +887,8 @@ export interface components {
             enabledBindings: number;
             /** @description Local repository bindings only. No live provider verification. */
             disabledBindings: number;
+            /** @description Created through the local project workflow. Dependency checks are still required. */
+            removalEligible: boolean;
         };
         OrganizationImpact: {
             /** Format: uuid */
@@ -898,6 +918,24 @@ export interface components {
             version: number;
             /** Format: uuid */
             confirmRunId: string;
+        };
+        ProjectRemoval: {
+            /** Format: uuid */
+            requestId: string;
+            /** Format: uuid */
+            projectId: string;
+            /** @enum {string} */
+            state: "pending" | "cancelled" | "blocked" | "removed";
+        };
+        ProjectRemovalChange: {
+            /** @enum {string} */
+            action: "request" | "cancel";
+            /** Format: uuid */
+            requestId: string;
+            /** Format: uuid */
+            confirmProjectId: string;
+            confirmSlug: string;
+            expectedVersion: number;
         };
     };
     responses: {
@@ -2127,6 +2165,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportHold"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getProjectRemoval: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Organization-ID": components["parameters"]["org"];
+            };
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRemoval"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    postProjectRemoval: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Organization-ID": components["parameters"]["org"];
+                "X-BranchMind": components["parameters"]["write"];
+            };
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectRemovalChange"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRemoval"];
                 };
             };
             default: components["responses"]["Error"];

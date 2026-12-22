@@ -1737,6 +1737,75 @@
         },
         "description": "Requires recent owner sign-in, a matching run ID and current version. Does not extend download access. Releasing an expired file may permit immediate cleanup."
       }
+    },
+    "/v1/projects/{id}/removal": {
+      "get": {
+        "operationId": "getProjectRemoval",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectRemoval"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Latest empty-project removal status for a recently signed-in owner. Missing requests return 404."
+      },
+      "post": {
+        "operationId": "postProjectRemoval",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/write"
+          }
+        ],
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectRemoval"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectRemovalChange"
+              }
+            }
+          }
+        },
+        "description": "Request or cancel local empty-project removal as a recently signed-in owner. Confirm the slug and version. Reuse the request UUID on retry and cancellation. Cleanup cannot begin for 30 seconds."
+      }
     }
   },
   "components": {
@@ -2788,7 +2857,8 @@
           "reservedUnits",
           "reports",
           "enabledBindings",
-          "disabledBindings"
+          "disabledBindings",
+          "removalEligible"
         ],
         "properties": {
           "projectId": {
@@ -2828,6 +2898,10 @@
             "type": "integer",
             "minimum": 0,
             "description": "Local repository bindings only. No live provider verification."
+          },
+          "removalEligible": {
+            "type": "boolean",
+            "description": "Created through the local project workflow. Dependency checks are still required."
           }
         }
       },
@@ -2941,6 +3015,71 @@
           "confirmRunId": {
             "type": "string",
             "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProjectRemoval": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "projectId",
+          "state"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "cancelled",
+              "blocked",
+              "removed"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProjectRemovalChange": {
+        "type": "object",
+        "required": [
+          "action",
+          "requestId",
+          "confirmProjectId",
+          "confirmSlug",
+          "expectedVersion"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "request",
+              "cancel"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmProjectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmSlug": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
           }
         },
         "additionalProperties": false

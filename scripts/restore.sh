@@ -22,6 +22,18 @@ INSERT INTO attempt_capabilities(org_id,run_id,attempt,side,peer,max_bytes,phase
  FROM job_attempts;
 INSERT INTO deletion_tasks(org_id,run_id,held,hold_version)
  SELECT org_id,run_id,true,2 FROM reports ORDER BY run_id LIMIT 1;
+-- Snapshot an authorized pending deletion. The restored scheduler must
+-- refuse it even while the original session would still be fresh.
+INSERT INTO projects(org_id,name,slug,local_removal)
+ SELECT id,'Recovery','recovery',true FROM organizations WHERE name='Atlas';
+INSERT INTO policy_versions(org_id,project_id,version)
+ SELECT org_id,id,1 FROM projects WHERE slug='recovery';
+INSERT INTO sessions(digest,user_id,idle_until,expires_at)
+ SELECT sha256(uuid_send(gen_random_uuid())),id,now()+interval '10 minutes',now()+interval '1 hour'
+ FROM users WHERE name='alice';
+INSERT INTO project_removals(org_id,project_id,request_id,actor_id,project_version,confirmed_slug,session_proof,requested_at)
+ SELECT p.org_id,p.id,gen_random_uuid(),s.user_id,1,p.slug,removal_session_proof(s.digest),now()-interval '35 seconds'
+ FROM projects p CROSS JOIN sessions s WHERE p.slug='recovery';
 SQL
 "${sql[@]}" -f db/benchmarks/table_hashes.sql > "$snapshot/before"
 
@@ -39,6 +51,30 @@ restored="${EPOCHREALTIME/./}"
 "${sql[@]}" -d "$target" <<'SQL'
 SELECT id AS atlas FROM organizations WHERE name='Atlas' \gset
 SELECT id AS sam FROM users WHERE name='sam' \gset
+BEGIN;
+SET LOCAL ROLE bm_scheduler;
+DO $$
+BEGIN
+ IF process_project_removal() IS DISTINCT FROM 'blocked' THEN
+   RAISE EXCEPTION 'Restored removal authorization survived';
+ END IF;
+END $$;
+RESET ROLE;
+DO $$
+BEGIN
+ IF NOT EXISTS (SELECT FROM projects WHERE slug='recovery') OR
+    has_function_privilege('bm_api','process_project_removal()','EXECUTE') OR
+    has_function_privilege('bm_scheduler','change_project_removal(uuid,uuid,uuid,integer,text,boolean)','EXECUTE') OR
+    has_table_privilege('bm_scheduler','projects','DELETE') OR
+    has_table_privilege('bm_api','projects','DELETE') OR
+    (SELECT count(*) FROM pg_proc p JOIN pg_roles r ON p.proowner=r.oid
+      WHERE p.oid IN ('public.process_project_removal'::regproc,'public.change_project_removal'::regproc)
+        AND p.prosecdef AND r.rolname='bm_empty_project' AND NOT r.rolcanlogin AND NOT r.rolbypassrls
+        AND NOT r.rolsuper)<>2 THEN
+   RAISE EXCEPTION 'Restored removal permissions or project mismatch';
+ END IF;
+END $$;
+ROLLBACK;
 -- Prove the restored enrollment trigger honors a prior membership version.
 -- Roll back the synthetic acceptance before comparing the table fingerprints.
 BEGIN;

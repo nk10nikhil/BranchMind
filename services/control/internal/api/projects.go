@@ -39,7 +39,7 @@ func createProject(ctx context.Context, s scope, r *http.Request) (any, error) {
 		return nil, invalid
 	}
 	var id string
-	if err := s.tx.QueryRow(ctx, `INSERT INTO projects(org_id,name,slug) VALUES($1,$2,$3) RETURNING id`, s.org, body.Name, body.Slug).Scan(&id); err != nil {
+	if err := s.tx.QueryRow(ctx, `INSERT INTO projects(org_id,name,slug,local_removal) VALUES($1,$2,$3,$3<>'address-demo') RETURNING id`, s.org, body.Name, body.Slug).Scan(&id); err != nil {
 		return nil, err
 	}
 	if _, err := s.tx.Exec(ctx, "INSERT INTO policy_versions(org_id,project_id,version) VALUES($1,$2,1)", s.org, id); err != nil {

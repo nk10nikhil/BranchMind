@@ -121,6 +121,9 @@ func run() error {
 				slog.Error("grant expiry deferred")
 			}
 		case <-ticker.C:
+			if _, err := q.ProcessRemoval(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("local project removal deferred")
+			}
 			for range 8 {
 				if err := deliveries.CancelOrphan(ctx); err != nil {
 					if !errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil {

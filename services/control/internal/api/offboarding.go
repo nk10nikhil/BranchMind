@@ -8,6 +8,7 @@ import (
 )
 
 type offboardingImpact struct {
+	RemovalEligible  bool         `json:"removalEligible"`
 	ProjectID        string       `json:"projectId"`
 	ProjectVersion   int          `json:"projectVersion"`
 	PolicyVersions   int64        `json:"policyVersions"`
@@ -45,7 +46,7 @@ const impactJoins = ` LEFT JOIN jobs j ON (j.org_id,j.run_id)=(r.org_id,r.id) AN
  LEFT JOIN deletion_tasks t ON (t.org_id,t.run_id)=(e.org_id,e.run_id)
 `
 const impactQuery = `SELECT work.*,b.enabled_count,b.disabled_count FROM (
- SELECT p.id,p.version,
+ SELECT p.id,p.version,p.local_removal,
  (SELECT count(*) FROM policy_versions v WHERE (v.org_id,v.project_id)=(p.org_id,p.id)),
 ` + impactCounts + ` FROM projects p
  LEFT JOIN runs r ON (r.org_id,r.project_id)=(p.org_id,p.id)
@@ -123,7 +124,7 @@ func offboardingPreview(ctx context.Context, s scope, r *http.Request) (any, err
 func scanImpact(row pgx.Row) (offboardingImpact, error) {
 	var result offboardingImpact
 	c := &result.Reports
-	err := row.Scan(&result.ProjectID, &result.ProjectVersion, &result.PolicyVersions,
+	err := row.Scan(&result.ProjectID, &result.ProjectVersion, &result.RemovalEligible, &result.PolicyVersions,
 		&result.RunCount, &result.UnfinishedJobs, &result.ReservedUnits,
 		&c.Active, &c.Expired, &c.Deleted, &c.Quarantined, &c.Unmanaged, &c.Held,
 		&result.EnabledBindings, &result.DisabledBindings)

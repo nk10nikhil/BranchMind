@@ -154,7 +154,7 @@ func TestOffboardingPreview(t *testing.T) {
 		}
 	}
 	queued := check(t, owner.intake("preview-job", 42), 202)["id"].(string)
-	expected := map[string]any{"enabledBindings": float64(1), "disabledBindings": float64(1), "projectId": owner.project, "projectVersion": float64(1), "policyVersions": float64(1), "runCount": float64(6), "unfinishedJobs": float64(1), "reservedUnits": float64(300),
+	expected := map[string]any{"removalEligible": false, "enabledBindings": float64(1), "disabledBindings": float64(1), "projectId": owner.project, "projectVersion": float64(1), "policyVersions": float64(1), "runCount": float64(6), "unfinishedJobs": float64(1), "reservedUnits": float64(300),
 		"reports": map[string]any{"active": float64(1), "expired": float64(1), "deleted": float64(1), "quarantined": float64(1), "unmanaged": float64(1)}}
 	for range 2 {
 		if got := preview(owner.project); !reflect.DeepEqual(got, expected) {
@@ -166,6 +166,7 @@ func TestOffboardingPreview(t *testing.T) {
 	}
 	empty["enabledBindings"] = float64(1)
 	empty["projectId"] = sibling
+	empty["removalEligible"] = true
 	if got := preview(sibling); !reflect.DeepEqual(got, empty) || got["runCount"] != float64(0) {
 		t.Fatal("project totals leaked", got)
 	}
