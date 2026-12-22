@@ -15,6 +15,12 @@ checksum="$(sha256sum "$snapshot/evidence.json" | cut -d' ' -f1)"
 size="$(wc -c < "$snapshot/evidence.json")"
 "${sql[@]}" -v checksum="$checksum" -v size="$size" -f db/benchmarks/restore_seed.sql
 "${sql[@]}" -f db/benchmarks/restore_access.sql
+# Keep synthetic historical receipts, never usable bootstrap credentials.
+"${sql[@]}" <<'SQL'
+INSERT INTO attempt_capabilities(org_id,run_id,attempt,side,peer,max_bytes,phase,expires_at,size,checksum)
+ SELECT org_id,run_id,attempt,'base',sha256('fixture peer'),1024,'closed',now(),8,sha256('evidence')
+ FROM job_attempts;
+SQL
 "${sql[@]}" -f db/benchmarks/table_hashes.sql > "$snapshot/before"
 
 # Bash 5 provides microsecond wall timestamps. Time the dump and restoration
@@ -55,6 +61,16 @@ SQL
 BEGIN READ ONLY;
 DO $$
 BEGIN
+ IF has_any_column_privilege('bm_api','attempt_capabilities','SELECT,INSERT,UPDATE')
+  OR has_table_privilege('bm_scheduler','attempt_capabilities','DELETE')
+  OR NOT EXISTS (SELECT FROM pg_class WHERE oid='public.attempt_capabilities'::regclass
+    AND relrowsecurity AND relforcerowsecurity)
+  OR NOT EXISTS (SELECT FROM pg_policy WHERE polrelid='public.attempt_capabilities'::regclass
+    AND polname='final_receipt' AND NOT polpermissive)
+  OR (SELECT count(*) FROM attempt_capabilities WHERE phase='closed' AND checksum=sha256('evidence')
+    AND size=8 AND token_digest IS NULL)<>2 THEN
+   RAISE EXCEPTION 'Incorrect broker grants, policies or restored receipts';
+ END IF;
  IF NOT EXISTS (SELECT FROM pg_proc p JOIN pg_roles r ON p.proowner=r.oid
      WHERE p.oid='public.request_check_reconciliation'::regproc AND p.prosecdef
      AND r.rolname='bm_check_recovery' AND NOT r.rolcanlogin AND NOT r.rolsuper

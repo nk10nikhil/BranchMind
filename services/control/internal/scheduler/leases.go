@@ -42,6 +42,24 @@ func lockDelivery(ctx context.Context, tx pgx.Tx, l Lease) error {
 	return err
 }
 
+// LockActive fences a private broker operation against cancellation, job
+// recovery and revision retirement. Only hold this lock for database work.
+func LockActive(ctx context.Context, tx pgx.Tx, l Lease) error {
+	if err := lockDelivery(ctx, tx, l); err != nil {
+		return err
+	}
+	var ok bool
+	err := tx.QueryRow(ctx, `SELECT true FROM jobs
+ WHERE org_id=$1 AND run_id=$2 AND attempt=$3 AND fence=$4 AND NOT done
+ AND lease_until>clock_timestamp()
+ AND NOT EXISTS (SELECT FROM retired_fixture_runs WHERE org_id=$1 AND run_id=$2)
+ FOR SHARE`, l.OrgID, l.RunID, l.Attempt, l.Fence).Scan(&ok)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrStale
+	}
+	return err
+}
+
 func (q Queue) Claim(ctx context.Context) (Lease, error) {
 	var l Lease
 	err := pgx.BeginFunc(ctx, q.Pool, func(tx pgx.Tx) error {

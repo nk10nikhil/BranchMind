@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/jackc/pgx/v5"
+	"github.com/nk10nikhil/BranchMind/services/control/internal/broker"
 	"github.com/nk10nikhil/BranchMind/services/control/internal/database"
 	"github.com/nk10nikhil/BranchMind/services/control/internal/github"
 	"github.com/nk10nikhil/BranchMind/services/control/internal/local"
@@ -103,12 +104,19 @@ func run() error {
 		}
 	}()
 	defer func() { <-stopped }()
+	expiry := time.NewTicker(15 * time.Second)
+	defer expiry.Stop()
+	grants := broker.Store{Pool: p}
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-expiry.C:
+			if _, err := grants.Expire(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("grant expiry deferred")
+			}
 		case <-ticker.C:
 			for range 8 {
 				if err := deliveries.CancelOrphan(ctx); err != nil {
