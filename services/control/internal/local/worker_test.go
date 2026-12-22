@@ -79,6 +79,11 @@ func TestConfirmedFinding(t *testing.T) {
 		if err != nil || plan.Signature != signature || len(plan.Steps) != 1 || string(plan.Steps[0]) != `{"kind":"key","key":"Enter"}` {
 			t.Fatalf("invalid replay %v %v", plan, err)
 		}
+		lease.Scope = "selection-v1"
+		if _, err = replayFrom(lease); err == nil {
+			t.Fatal("replay consumed a different exploration scope")
+		}
+		lease.Scope = ""
 		lease.Seed = 41
 		if _, err = replayFrom(lease); err == nil {
 			t.Fatal("wrong seed accepted")

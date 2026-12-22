@@ -25,11 +25,11 @@ func serve(ctx context.Context) error {
 	if origin == "" {
 		origin = "http://127.0.0.1:3000"
 	}
-	base, head, err := local.Revisions(ctx)
+	builds, err := local.Catalog(ctx)
 	if err != nil {
 		return err
 	}
-	app, err := api.New(pool, origin, api.Revisions{Base: base, Head: head})
+	app, err := api.New(pool, origin, builds)
 	if err != nil {
 		return err
 	}

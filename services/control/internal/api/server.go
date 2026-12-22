@@ -27,7 +27,7 @@ import (
 
 type API struct {
 	hookSecret []byte
-	revisions  Revisions
+	revisions  Environments
 	db         *pgxpool.Pool
 	origin     string
 	mux        *http.ServeMux
@@ -109,7 +109,10 @@ type scope struct {
 }
 type handler func(context.Context, scope, *http.Request) (any, error)
 
-func New(db *pgxpool.Pool, origin string, revisions Revisions) (*API, error) {
+func New(db *pgxpool.Pool, origin string, revisions Environments) (*API, error) {
+	if !revisions.Valid() {
+		return nil, errors.New("invalid fixture catalog")
+	}
 	u, err := url.Parse(origin)
 	if err != nil || os.Getenv("BM_ENV") != "local" || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || origin != "http://127.0.0.1:"+u.Port() {
 		return nil, errors.New("local origin required")
@@ -132,7 +135,8 @@ func New(db *pgxpool.Pool, origin string, revisions Revisions) (*API, error) {
 	a.mux.HandleFunc("POST "+hookPath, a.hook)
 	a.mux.HandleFunc("DELETE /v1/local/session", a.logout)
 	a.handle("GET /v1/me", "", 200, me)
-	a.handle("GET /v1/revisions", "", 200, func(context.Context, scope, *http.Request) (any, error) { return revisions, nil })
+	a.handle("GET /v1/revisions", "", 200, func(context.Context, scope, *http.Request) (any, error) { return revisions.Revisions, nil })
+	a.handle("GET /v1/environments", "", 200, func(context.Context, scope, *http.Request) (any, error) { return revisions, nil })
 	a.handle("GET /v1/organizations", "", 200, organizations)
 	a.handle("GET /v1/projects", "read", 200, projects)
 	a.handle("GET /v1/projects/{id}", "read", 200, project)

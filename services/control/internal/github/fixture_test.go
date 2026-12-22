@@ -51,7 +51,7 @@ func TestFixtureDispatch(t *testing.T) {
 	if err = os.Symlink(filepath.Join(root, "apps"), "apps"); err != nil {
 		t.Fatal(err)
 	}
-	base, head, err := local.Revisions(ctx)
+	builds, err := local.Catalog(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,6 +60,7 @@ func TestFixtureDispatch(t *testing.T) {
  INSERT INTO repository_bindings(org_id,project_id,installation_id,repository_id,enabled,service_actor)
  SELECT p.org_id,p.id,18,23,true,u.id FROM projects p JOIN organizations o ON p.org_id=o.id
  CROSS JOIN users u WHERE o.name='Atlas' AND p.slug='address-demo' AND u.name='fixture-service'`)
+	base, head := builds.Base, builds.Head
 	d := webhook(t, api, 18, 23, base, head)
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {

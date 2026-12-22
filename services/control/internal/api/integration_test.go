@@ -20,7 +20,7 @@ import (
 
 const origin = "http://127.0.0.1:3000"
 
-var revisions = Revisions{Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40)}
+var revisions = Environments{Revisions: Revisions{Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40)}, Fixed: strings.Repeat("d", 40)}
 
 type client struct {
 	api          *API
@@ -274,6 +274,7 @@ func TestControl(t *testing.T) {
 	if got := check(t, alice.request("GET", "runs/"+exhausted, "", ""), 200); got["status"] != "failed" {
 		t.Fatal(got)
 	}
+	testEnvironments(t, eng, q)
 	exec("UPDATE quotas SET max_units=used WHERE org_id=$1", alice.org)
 	check(t, eng.intake("over_budget", 9), 429)
 	if err = admin.QueryRow(ctx, "SELECT count(*) FROM idempotency_keys WHERE key='over_budget'").Scan(&count); err != nil || count != 0 {

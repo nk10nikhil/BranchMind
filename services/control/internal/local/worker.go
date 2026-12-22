@@ -45,23 +45,40 @@ func command(ctx context.Context, args ...string) *exec.Cmd {
 	cmd.WaitDelay = 2 * time.Second
 	return cmd
 }
-func Revisions(ctx context.Context) (string, string, error) {
+
+type Revisions struct {
+	Base string `json:"baseSha"`
+	Head string `json:"headSha"`
+}
+type Environments struct {
+	Revisions
+	Fixed string `json:"fixedSha"`
+}
+
+func (e Environments) Allows(pair Revisions) bool {
+	return pair.Base == e.Base && (pair.Head == e.Head || pair.Head == e.Fixed)
+}
+
+var revisionID = regexp.MustCompile(`^[a-f0-9]{40}$`)
+
+func (e Environments) Valid() bool {
+	return revisionID.MatchString(e.Base) && revisionID.MatchString(e.Head) && revisionID.MatchString(e.Fixed) && e.Base != e.Head && e.Base != e.Fixed && e.Head != e.Fixed
+}
+
+func Catalog(ctx context.Context) (Environments, error) {
 	ctx, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
 	cmd := command(ctx, "--revisions")
 	var out limited
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
-		return "", "", err
+		return Environments{}, err
 	}
-	var pair struct {
-		Base string `json:"baseSha"`
-		Head string `json:"headSha"`
+	var builds Environments
+	if json.Unmarshal(out.Buffer.Bytes(), &builds) != nil || !builds.Valid() {
+		return Environments{}, errors.New("fixture identity missing")
 	}
-	if json.Unmarshal(out.Buffer.Bytes(), &pair) != nil || len(pair.Base) != 40 || len(pair.Head) != 40 {
-		return "", "", errors.New("fixture identity missing")
-	}
-	return pair.Base, pair.Head, nil
+	return builds, nil
 }
 
 var reportID = regexp.MustCompile(`^[a-f0-9-]{36}$`)
@@ -103,15 +120,15 @@ type replayPlan struct {
 }
 
 type reportIdentity struct {
-	Version                                  int
-	Engine, Dataset, Browser, Classification string
-	Revisions                                []string
-	Seed                                     *int
-	Stats                                    struct{ Reason string }
+	Version                                         int
+	Engine, Dataset, Browser, Classification, Scope string
+	Revisions                                       []string
+	Seed                                            *int
+	Stats                                           struct{ Reason string }
 }
 
 func (r reportIdentity) matches(l scheduler.Lease) bool {
-	return r.Version == 1 && r.Engine == "0.1.0" && r.Dataset == "address-v1" && r.Seed != nil && *r.Seed == l.Seed &&
+	return r.Scope == l.Scope && r.Version == 1 && r.Engine == "0.1.0" && r.Dataset == "address-v1" && r.Seed != nil && *r.Seed == l.Seed &&
 		len(r.Revisions) == 2 && len(r.Revisions[0]) == 64 && len(r.Revisions[1]) == 64 &&
 		strings.HasPrefix(r.Revisions[0], l.Base) && strings.HasPrefix(r.Revisions[1], l.Head)
 }
@@ -172,6 +189,9 @@ func Execute(parent context.Context, q scheduler.Queue, l scheduler.Lease) error
 	ctx, cancel := context.WithDeadline(parent, l.Deadline)
 	defer cancel()
 	input := map[string]any{"runId": l.RunID, "baseSha": l.Base, "headSha": l.Head, "seed": l.Seed, "budget": l.Budget}
+	if l.Scope != "" {
+		input["scope"] = l.Scope
+	}
 	var plan replayPlan
 	var err error
 	if l.Source != nil {
@@ -253,6 +273,9 @@ func Execute(parent context.Context, q scheduler.Queue, l scheduler.Lease) error
 			case "review":
 				verdict = "review"
 			case "passed":
+				if r.Stats.Reason != "exhausted" {
+					return errors.New("incomplete exploration reported a pass")
+				}
 				verdict = "pass"
 				expected = "passed"
 			case "incomplete", "flaky":

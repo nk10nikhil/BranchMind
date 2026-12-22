@@ -23,6 +23,7 @@ type Source struct {
 type Lease struct {
 	Source     *Source `json:"-"`
 	Base, Head string
+	Scope      string    `json:"scope,omitempty"`
 	OrgID      string    `json:"orgId"`
 	RunID      string    `json:"runId"`
 	Attempt    string    `json:"attempt"`
@@ -46,12 +47,12 @@ func (q Queue) Claim(ctx context.Context) (Lease, error) {
 	err := pgx.BeginFunc(ctx, q.Pool, func(tx pgx.Tx) error {
 		// Serialize admission counters only for the duration of this short claim.
 		// This also bounds concurrent dispatch across coordinator replicas.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(705404)`); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(705404),set_config('bm.selection_worker','1',true)`); err != nil {
 			return err
 		}
 		var status, sourceRun string
 		err := tx.QueryRow(ctx, `
-    SELECT j.org_id,j.run_id,j.deadline,r.seed,r.budget,r.status,r.base_sha,r.head_sha,
+    SELECT j.org_id,j.run_id,j.deadline,r.seed,r.budget,r.status,r.base_sha,r.head_sha, CASE WHEN r.exploration_scope='general' THEN '' ELSE r.exploration_scope END,
          coalesce(l.source_run_id::text,'')
     FROM jobs j JOIN quotas q USING(org_id) JOIN runs r ON (r.org_id,r.id)=(j.org_id,j.run_id)
     LEFT JOIN run_links l ON (l.org_id,l.run_id)=(j.org_id,j.run_id) AND l.source_finding_id IS NOT NULL
@@ -63,7 +64,7 @@ func (q Queue) Claim(ctx context.Context) (Lease, error) {
       AND NOT EXISTS (SELECT FROM jobs x JOIN runs y ON (x.org_id,x.run_id)=(y.org_id,y.id)
         WHERE NOT x.done AND x.attempt IS NOT NULL AND x.org_id=j.org_id AND y.project_id=r.project_id)
     ORDER BY q.last_claim NULLS FIRST,j.priority DESC,j.available_at,j.run_id LIMIT 1 FOR UPDATE OF j SKIP LOCKED`).
-			Scan(&l.OrgID, &l.RunID, &l.Deadline, &l.Seed, &l.Budget, &status, &l.Base, &l.Head, &sourceRun)
+			Scan(&l.OrgID, &l.RunID, &l.Deadline, &l.Seed, &l.Budget, &status, &l.Base, &l.Head, &l.Scope, &sourceRun)
 		if err != nil {
 			return err
 		}

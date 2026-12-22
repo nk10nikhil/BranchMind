@@ -219,7 +219,7 @@ func TestCompatibleUpgrade(t *testing.T) {
 			t.Fatal("stored migration digest mismatch")
 		}
 	}
-	server, err := api.New(runtime, "http://127.0.0.1:3000", api.Revisions{Base: strings.Repeat("1", 40), Head: strings.Repeat("2", 40)})
+	server, err := api.New(runtime, "http://127.0.0.1:3000", api.Environments{Revisions: api.Revisions{Base: strings.Repeat("1", 40), Head: strings.Repeat("2", 40)}, Fixed: strings.Repeat("3", 40)})
 	must(t, err)
 	for i, s := range tenants {
 		s.currentReader(t, server, tenants[1-i])
