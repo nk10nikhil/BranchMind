@@ -71,7 +71,7 @@ func (l *limits) authenticated(actor, org, pattern string) bool {
 	switch pattern {
 	case "GET /v1/projects/{id}/offboarding-preview", "GET /v1/organizations/{id}/offboarding-preview":
 		max = 10
-	case "POST /v1/integrations/github/deliveries/{id}/reconcile":
+	case "POST /v1/integrations/github/deliveries/{id}/reconcile", "POST /v1/runs/{id}/retention-hold":
 		max = 10
 	case "POST /v1/organizations/{id}/invitations", "POST /v1/organizations/{id}/members/remove", "POST /v1/organizations/{id}/members/role":
 		max = 20

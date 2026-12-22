@@ -1668,6 +1668,75 @@
         },
         "description": "Local organization counts only. Requires an owner authenticated within five minutes. No identifiers for individual members or reports. Excludes provider bindings, backups and exports."
       }
+    },
+    "/v1/runs/{id}/retention-hold": {
+      "get": {
+        "operationId": "getReportHold",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportHold"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Current managed JSON hold for an owner."
+      },
+      "post": {
+        "operationId": "changeReportHold",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/write"
+          }
+        ],
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportHold"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoldChange"
+              }
+            }
+          }
+        },
+        "description": "Requires recent owner sign-in, a matching run ID and current version. Does not extend download access. Releasing an expired file may permit immediate cleanup."
+      }
     }
   },
   "components": {
@@ -2461,6 +2530,11 @@
             "type": "integer",
             "minimum": 0
           },
+          "held": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Subset of active and expired files under a cleanup hold. Omitted when zero."
+          },
           "unmanaged": {
             "type": "integer",
             "minimum": 0
@@ -2796,6 +2870,56 @@
             "$ref": "#/components/schemas/Retention"
           }
         }
+      },
+      "ReportHold": {
+        "type": "object",
+        "required": [
+          "runId",
+          "version",
+          "held"
+        ],
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "held": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HoldChange": {
+        "type": "object",
+        "required": [
+          "action",
+          "version",
+          "confirmRunId"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "hold",
+              "release"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "confirmRunId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
       }
     }
   }

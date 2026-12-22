@@ -20,6 +20,8 @@ size="$(wc -c < "$snapshot/evidence.json")"
 INSERT INTO attempt_capabilities(org_id,run_id,attempt,side,peer,max_bytes,phase,expires_at,size,checksum)
  SELECT org_id,run_id,attempt,'base',sha256('fixture peer'),1024,'closed',now(),8,sha256('evidence')
  FROM job_attempts;
+INSERT INTO deletion_tasks(org_id,run_id,held,hold_version)
+ SELECT org_id,run_id,true,2 FROM reports ORDER BY run_id LIMIT 1;
 SQL
 "${sql[@]}" -f db/benchmarks/table_hashes.sql > "$snapshot/before"
 

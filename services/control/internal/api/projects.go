@@ -77,16 +77,17 @@ func retention(ctx context.Context, s scope, r *http.Request) (any, error) {
 	if s.org != r.PathValue("id") {
 		return nil, absent
 	}
-	var active, expired, deleted, quarantined, unmanaged int64
+	var c reportCounts
 	err := s.tx.QueryRow(ctx, `SELECT
  count(*) FILTER (WHERE t.state='pending' AND p.expires_at>statement_timestamp()),
  count(*) FILTER (WHERE t.state='pending' AND p.expires_at<=statement_timestamp()),
  count(*) FILTER (WHERE t.state='deleted'),
  count(*) FILTER (WHERE t.state='quarantined'),
- count(*) FILTER (WHERE t.state IS NULL)
+ count(*) FILTER (WHERE t.state IS NULL),
+ count(*) FILTER (WHERE t.held)
  FROM reports p LEFT JOIN deletion_tasks t USING(org_id,run_id)
- WHERE p.org_id=$1`, s.org).Scan(&active, &expired, &deleted, &quarantined, &unmanaged)
-	return map[string]int64{"active": active, "expired": expired, "deleted": deleted, "quarantined": quarantined, "unmanaged": unmanaged}, err
+ WHERE p.org_id=$1`, s.org).Scan(&c.Active, &c.Expired, &c.Deleted, &c.Quarantined, &c.Unmanaged, &c.Held)
+	return c, err
 }
 
 // An explicit JSON null is invalid. Omitted fields keep their prior value.

@@ -18,6 +18,7 @@ type offboardingImpact struct {
 }
 
 type reportCounts struct {
+	Held        int64 `json:"held,omitempty"`
 	Active      int64 `json:"active"`
 	Expired     int64 `json:"expired"`
 	Deleted     int64 `json:"deleted"`
@@ -33,7 +34,8 @@ const impactCounts = ` count(r.id),count(j.run_id),
  count(*) FILTER (WHERE t.state='pending' AND e.expires_at<=statement_timestamp()),
  count(*) FILTER (WHERE t.state='deleted'),
  count(*) FILTER (WHERE t.state='quarantined'),
- count(e.run_id) FILTER (WHERE t.state IS NULL)
+ count(e.run_id) FILTER (WHERE t.state IS NULL),
+ count(*) FILTER (WHERE t.held)
 `
 const impactJoins = ` LEFT JOIN jobs j ON (j.org_id,j.run_id)=(r.org_id,r.id) AND NOT j.done
  LEFT JOIN usage_reservations u ON (u.org_id,u.run_id)=(r.org_id,r.id) AND u.settled_at IS NULL
@@ -98,7 +100,7 @@ func scanOrganizationImpact(row pgx.Row) (organizationImpact, error) {
 	c := &result.Reports
 	err := row.Scan(&result.OrganizationID, &result.Projects, &result.Members, &result.Owners, &result.Invitations,
 		&result.RunCount, &result.UnfinishedJobs, &result.ReservedUnits,
-		&c.Active, &c.Expired, &c.Deleted, &c.Quarantined, &c.Unmanaged)
+		&c.Active, &c.Expired, &c.Deleted, &c.Quarantined, &c.Unmanaged, &c.Held)
 	return result, err
 }
 
@@ -114,6 +116,6 @@ func scanImpact(row pgx.Row) (offboardingImpact, error) {
 	c := &result.Reports
 	err := row.Scan(&result.ProjectID, &result.ProjectVersion, &result.PolicyVersions,
 		&result.RunCount, &result.UnfinishedJobs, &result.ReservedUnits,
-		&c.Active, &c.Expired, &c.Deleted, &c.Quarantined, &c.Unmanaged)
+		&c.Active, &c.Expired, &c.Deleted, &c.Quarantined, &c.Unmanaged, &c.Held)
 	return result, err
 }

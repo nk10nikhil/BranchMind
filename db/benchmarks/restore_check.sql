@@ -13,6 +13,9 @@ BEGIN
      OR (SELECT count(*) FROM runs) <> 4
      OR (SELECT count(*) FROM run_events) <> 12
      OR (SELECT count(*) FROM reports) <> 2
+     OR (SELECT count(*) FROM deletion_tasks WHERE held AND hold_version=2) <> 1
+     OR has_column_privilege('bm_scheduler','deletion_tasks','held','UPDATE')
+     OR has_column_privilege('bm_api','deletion_tasks','hold_version','UPDATE')
      OR (SELECT count(*) FROM jobs WHERE NOT done AND attempt IS NULL) <> 2
      OR (SELECT count(*) FROM outbox WHERE delivered_at IS NULL) <> 4
      OR (SELECT count(*) FROM usage_ledger) <> 2
@@ -20,6 +23,15 @@ BEGIN
     RAISE EXCEPTION 'Recovery quarantine or count mismatch';
   END IF;
 END $$;
+BEGIN READ ONLY;
+SET LOCAL ROLE bm_scheduler;
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM deletion_tasks) THEN
+    RAISE EXCEPTION 'Restored hold exposed to cleanup';
+  END IF;
+END $$;
+ROLLBACK;
 BEGIN READ ONLY;
 SET LOCAL ROLE bm_api;
 DO $$

@@ -590,6 +590,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/runs/{id}/retention-hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Current managed JSON hold for an owner. */
+        get: operations["getReportHold"];
+        put?: never;
+        /** @description Requires recent owner sign-in, a matching run ID and current version. Does not extend download access. Releasing an expired file may permit immediate cleanup. */
+        post: operations["changeReportHold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -785,6 +803,8 @@ export interface components {
             expired: number;
             deleted: number;
             quarantined: number;
+            /** @description Subset of active and expired files under a cleanup hold. Omitted when zero. */
+            held?: number;
             unmanaged: number;
         };
         Policy: {
@@ -857,6 +877,19 @@ export interface components {
             unfinishedJobs: number;
             reservedUnits: number;
             reports: components["schemas"]["Retention"];
+        };
+        ReportHold: {
+            /** Format: uuid */
+            runId: string;
+            version: number;
+            held: boolean;
+        };
+        HoldChange: {
+            /** @enum {string} */
+            action: "hold" | "release";
+            version: number;
+            /** Format: uuid */
+            confirmRunId: string;
         };
     };
     responses: {
@@ -2031,6 +2064,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrganizationImpact"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getReportHold: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Organization-ID": components["parameters"]["org"];
+            };
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportHold"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    changeReportHold: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Organization-ID": components["parameters"]["org"];
+                "X-BranchMind": components["parameters"]["write"];
+            };
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HoldChange"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportHold"];
                 };
             };
             default: components["responses"]["Error"];
