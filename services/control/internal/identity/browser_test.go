@@ -225,4 +225,15 @@ func TestBrowserSessions(t *testing.T) {
 	f.query = location.Query()
 	b.checkResponse(t, browserRequest("POST", appOrigin+endPath, old, start.Cookies()[0]), 204)
 	b.checkResponse(t, browserRequest("GET", callback+"?code=issued-code&state="+f.query.Get("state"), start.Cookies()[0]), 403)
+	// Simulate a provider response delayed until after logout commits.
+	start = b.checkResponse(t, browserRequest("POST", appOrigin+startPath), 303)
+	location, err = start.Location()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.query = location.Query()
+	f.change = func(jwt.MapClaims) {
+		b.checkResponse(t, browserRequest("POST", appOrigin+endPath, start.Cookies()[0]), 204)
+	}
+	b.checkResponse(t, browserRequest("GET", callback+"?code=issued-code&state="+f.query.Get("state"), start.Cookies()[0]), 403)
 }

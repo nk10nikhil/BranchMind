@@ -25,12 +25,13 @@ const (
 // Browser is an isolated synthetic handler. It is never mounted by the
 // loopback API. Only a preconfigured test transport can contact the issuer.
 type Browser struct {
-	flow     *Flow
-	db       *pgxpool.Pool
-	callback *url.URL
-	mu       sync.Mutex
-	reset    time.Time
-	count    int
+	flow      *Flow
+	db        *pgxpool.Pool
+	callback  *url.URL
+	mu        sync.Mutex
+	reset     time.Time
+	count     int
+	exchanges map[[32]byte]context.CancelFunc
 }
 
 func NewBrowser(f *Flow, db *pgxpool.Pool) (*Browser, error) {
@@ -58,6 +59,46 @@ func (b *Browser) allow() bool {
 	}
 	b.count++
 	return true
+}
+
+// Register before consuming the challenge so that a concurrent logout
+// either discards the pending state or cancels the ongoing exchange.
+func (b *Browser) exchange(ctx context.Context, binding string, q url.Values, old []byte) (string, error) {
+	if len(binding) != 43 {
+		return "", ErrDenied
+	}
+	key := sha256.Sum256([]byte(binding))
+	b.mu.Lock()
+	if b.exchanges == nil {
+		b.exchanges = make(map[[32]byte]context.CancelFunc)
+	}
+	if b.exchanges[key] != nil || len(b.exchanges) >= 32 {
+		b.mu.Unlock()
+		return "", ErrDenied
+	}
+	ctx, stop := context.WithTimeout(ctx, 10*time.Second)
+	b.exchanges[key] = stop
+	b.mu.Unlock()
+	defer func() {
+		stop()
+		b.mu.Lock()
+		delete(b.exchanges, key)
+		b.mu.Unlock()
+	}()
+	p, err := b.flow.Complete(ctx, b.callback.String(), binding, q)
+	if err != nil || ctx.Err() != nil {
+		return "", ErrDenied
+	}
+	return b.rotate(ctx, p, old)
+}
+
+func (b *Browser) discard(binding string) {
+	b.flow.discard(binding)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if stop := b.exchanges[sha256.Sum256([]byte(binding))]; stop != nil {
+		stop()
+	}
 }
 
 func cookie(w http.ResponseWriter, name, value string, seconds int) {
@@ -100,11 +141,7 @@ func (b *Browser) request(w http.ResponseWriter, r *http.Request) bool {
 		if err != nil {
 			return false
 		}
-		p, err := b.flow.Complete(r.Context(), b.callback.String(), bindings[0].Value, q)
-		if err != nil {
-			return false
-		}
-		raw, err := b.rotate(r.Context(), p, old)
+		raw, err := b.exchange(r.Context(), bindings[0].Value, q, old)
 		if err != nil {
 			return false
 		}
@@ -123,7 +160,7 @@ func (b *Browser) request(w http.ResponseWriter, r *http.Request) bool {
 			return false
 		}
 		if len(bindings) == 1 {
-			b.flow.discard(bindings[0].Value)
+			b.discard(bindings[0].Value)
 		}
 	}
 	switch u.Path {

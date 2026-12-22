@@ -38,3 +38,7 @@ Run `make test-control` from the repository root. This includes the PostgreSQL t
 - Same-origin POST to `/signin/refresh` renews the 30-minute idle deadline up to an eight-hour absolute limit. Starts, callbacks and refreshes share a handler budget of 120 requests per minute. Logout at `/signin/logout` accepts same-origin POST independently of this budget, revokes the current session and discards the browser's pending challenge.
 
 On 2026-12-22 a regression test reproduced three callbacks completing after logout. Clearing the cookie had left the server-side challenge usable. The handler now removes pending attempts by binding digest. Three disposable race runs passed with 93.3% package statement coverage. This does not establish hosted sign-in, provider logout or protection against already in-flight exchanges.
+
+### Logout during exchange
+
+A second test delayed the token response until the handler received logout. With only pending challenges removed, three attempts incorrectly redirected to success. The handler now tracks at most 32 active exchanges by binding digest and cancels the corresponding context on logout or restart of sign-in. The same deadline covers session rotation. Three fresh focused race runs passed at 92.7% package statement coverage, followed by the complete control suite. This verifies cancellation during a delayed provider response on one instance. A deployment still needs durable cross-replica invalidation and a session issuance fence at database commit.
